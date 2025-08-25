@@ -1,0 +1,9 @@
+fastapi==0.115.*
+uvicorn[standard]==0.30.*
+firebase-admin==6.*
+python-dotenv
+pyngrok==7.*
+pydantic==2.*
+python-multipart
+slowapi
+google-cloud-firestore==2.*
