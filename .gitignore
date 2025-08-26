@@ -1,2 +1,4 @@
 *.pyc
 app/serviceAccount.json
+db_init/RAW_interactions.csv
+db_init/RAW_recipes.csv
