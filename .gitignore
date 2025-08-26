@@ -26,3 +26,5 @@ env/
 # Test and coverage outputs
 .coverage
 htmlcov/
+db_init/RAW_interactions.csv
+db_init/RAW_recipes.csv
