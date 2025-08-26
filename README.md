@@ -2,9 +2,6 @@
 
 `uvicorn app.main:app --reload --port 8000`
 
-
----
-
 ## API Endpoints (Current)
 
 ### Auth
@@ -13,8 +10,6 @@
   Returns the authenticated user’s profile (uid, email, provider).
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
-
----
 
 ### Recipes
 
@@ -36,14 +31,10 @@
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
 
----
-
 ### Debug
 
 * **`GET /api/v1/debug/firebase`**
   Returns Firebase project and app initialization info.
-
----
 
 ⚠️ **Notes**
 
