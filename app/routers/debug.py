@@ -2,7 +2,7 @@
 from fastapi import APIRouter
 import firebase_admin
 
-router = APIRouter(prefix="/v1/debug", tags=["debug"])
+router = APIRouter(prefix="/api/v1/debug", tags=["debug"])
 
 @router.get("/firebase")
 def firebase_info():
