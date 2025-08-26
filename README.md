@@ -1,32 +1,56 @@
-# Server Run
+# Run Server
 
-uvicorn app.main:app --reload --port 8000
-http://127.0.0.1:8000/v1/debug/firebase
+`uvicorn app.main:app --reload --port 8000`
+
+
+---
+
+## API Endpoints (Current)
+
+### Auth
+
+* **`GET /api/v1/auth/me`**
+  Returns the authenticated user’s profile (uid, email, provider).
+
+  > Requires `Authorization: Bearer <Firebase ID Token>`
+
+---
+
+### Recipes
+
+* **`GET /api/v1/recipes/by-contributor/{uid}`**
+  Returns all recipes contributed by the specified user.
+
+  * Supports pagination with `?limit=N& page_token=<docId>`
+  * Response:
+
+    ```json
+    {
+      "items": [ { "id": "...", "name": "...", ... } ],
+      "nextPageToken": "docId" | null
+    }
+    ```
+
+* **`GET /api/v1/recipes/me`**
+  Convenience endpoint — returns recipes of the currently authenticated user.
+
+  > Requires `Authorization: Bearer <Firebase ID Token>`
+
+---
+
+### Debug
+
+* **`GET /api/v1/debug/firebase`**
+  Returns Firebase project and app initialization info.
+
+---
+
+⚠️ **Notes**
+
+* All `/me` endpoints require a valid Firebase ID token in the `Authorization` header.
+* Recipe queries return normalized Firestore documents with an added `id` field (document ID).
 
 
 # Database Initialization
 
-## Upload data to firebase cloud
-python import_foodcom_to_firestore.py \
-  --recipes_csv /path/to/RAW_recipes.csv \
-  --interactions_csv /path/to/RAW_interactions.csv
-
-## Upload testing small chunk first:
-python import_foodcom_to_firestore.py \
-  --recipes_csv RAW_recipes.csv --interactions_csv RAW_interactions.csv \
-  --limit_recipes 1000 --limit_interactions 5000
-
-python db_init/import_foodcom_to_firestore.py \
-  --recipes_csv /Users/hainguyen/University/SecondYear/Sem3/Appetite-BACKEND/database_init/RAW_recipes.csv \
-  --interactions_csv /Users/hainguyen/University/SecondYear/Sem3/Appetite-BACKEND/database_init/RAW_interactions.csv
-
-
-export GOOGLE_APPLICATION_CREDENTIALS=/path/to/serviceAccount.json
-
-## Extract top n of recipes from database
-python db_init/slice_foodcom.py \
-  --recipes db_init/RAW_recipes.csv \
-  --interactions db_init/RAW_interactions.csv \
-  --out_recipes db_init/recipes_100.csv \
-  --out_interactions db_init/interactions_100.csv \
-  --n 100
+Still update ...
