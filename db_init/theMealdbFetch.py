@@ -3,7 +3,7 @@
 Fetch N unique random recipes from TheMealDB and save to JSON.
 
 Usage:
-  python fetch_random_recipes.py --count 100 --out meals.json --api-key 1
+  python db_init/theMealdbFetch.py --count 100 --out meals.json --api-key 1
 """
 
 import argparse

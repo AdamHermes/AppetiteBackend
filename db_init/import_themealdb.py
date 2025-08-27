@@ -4,7 +4,7 @@ Import TheMealDB meals.json into Firebase Firestore + seed synthetic users.
 
 Usage:
   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/serviceAccount.json
-  python db_init/import_themealdb.py --in db_init/meals_with_contributors.json --limit 100 --merge
+  python db_init/import_themealdb.py --in db_init/meals.json --limit 100 --merge
 """
 
 import os
@@ -25,7 +25,6 @@ def ensure_app():
         cred_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
         if not cred_path:
             raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set in environment variables")
-        
         cred = credentials.Certificate(cred_path)
         firebase_admin.initialize_app(cred)
     return firestore.client()
@@ -39,47 +38,17 @@ DEFAULT_UIDS = [
     "fSELsXbX7rNX65jTQhjSEwKO03g2",
     "lHEa94N7iCNeVd3T1pteoQ2Fhdh2",
     "TZtKbXI1YsPvchXYZLQ02srRQkH3",
-    "1KD0XKqVirO10ALwqcys8peVgPD2"
 ]
 
 SYNTHETIC_USERS = [
-    {
-        "uid": DEFAULT_UIDS[0],
-        "name": "Kim Chau",
-        "email": "lekimchau@gmail.com",
-        "bio" : "Love Cooking Italian food",
-    },
-    {
-        "uid": DEFAULT_UIDS[1],
-        "name": "Con Meo",
-        "email": "conmeo@gmail.com",
-        "bio" : "Love Cooking Italian food",
-    },
-    {
-        "uid": DEFAULT_UIDS[2],
-        "name": "Con Cho",
-        "email": "concho@gmail.com",
-        "bio" : "Love Cooking Italian food"   
- },
-    {
-        "uid": DEFAULT_UIDS[3],
-        "name": "Con Ca",
-        "email": "conca@gmail.com",
-        "bio" : "Love Cooking Italian food" 
-   },
-    {
-        "uid": DEFAULT_UIDS[4],
-        "name": "Con Cao",
-        "email": "concao@gmail.com",
-        "bio" : "Love Cooking Italian food"
-    },
-    {
-        "uid": DEFAULT_UIDS[5],
-        "name": "Con Chim",
-        "email": "conchim@gmail.com",
-        "bio" : "Love Cooking Italian food" 
-  },
+    {"uid": DEFAULT_UIDS[0], "name": "Kim Chau", "email": "lekimchau@gmail.com", "bio": "Love Cooking Italian food"},
+    {"uid": DEFAULT_UIDS[1], "name": "Con Meo", "email": "conmeo@gmail.com", "bio": "Love Cooking Italian food"},
+    {"uid": DEFAULT_UIDS[2], "name": "Con Cho", "email": "concho@gmail.com", "bio": "Love Cooking Italian food"},
+    {"uid": DEFAULT_UIDS[3], "name": "Con Ca", "email": "conca@gmail.com", "bio": "Love Cooking Italian food"},
+    {"uid": DEFAULT_UIDS[4], "name": "Con Cao", "email": "concao@gmail.com", "bio": "Love Cooking Italian food"},
 ]
+
+TARGET_PER_USER = 20  # <-- each user should have 20 recipes
 
 # ---------------------------
 # Normalization helpers
@@ -130,7 +99,6 @@ def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
     str_tags = _clean(meal.get("strTags"))
     tags = split_tags(str_tags)
     ingredients = extract_ingredients(meal)
-    contributor_uid = _clean(meal.get("contributor_id"))
 
     return {
         "name": name or "",
@@ -143,12 +111,12 @@ def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
         "tags": tags,
         "ingredients": ingredients,
         "minutes": 0,
-        "contributorId": contributor_uid,
+        "contributorId": None,  # will be set below
         "n_steps": len(instructions.split("\n")) if instructions else 0,
         "n_ingredients": len(ingredients),
         "ratingAvg": 0.0,
         "ratingCount": 0,
-        "ratingBuckets": {"1":0,"2":0,"3":0,"4":0,"5":0},
+        "ratingBuckets": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0},
         "popularity": 0,
         "lastInteractionAt": None,
         "searchKeywords": build_search_keywords(name, category, area, tags),
@@ -163,14 +131,52 @@ def chunk_iterable(seq, n):
     for i in range(0, len(seq), n):
         yield seq[i:i + n]
 
+def make_assignment_order(num_meals: int) -> List[str]:
+    """
+    Build an ordered list of user IDs of length `num_meals` such that:
+      - First TARGET_PER_USER items for each user are guaranteed (i.e., 20 each)
+      - Remaining slots (if any) are distributed round-robin across users
+    """
+    base = []
+    # guarantee 20 per user first
+    for uid in DEFAULT_UIDS:
+        base.extend([uid] * TARGET_PER_USER)  # 20 occurrences of uid
+
+    if num_meals <= len(base):
+        return base[:num_meals]
+
+    # extra meals beyond 20*len(users): round-robin
+    extras = num_meals - len(base)
+    rr = []
+    i = 0
+    while len(rr) < extras:
+        rr.append(DEFAULT_UIDS[i % len(DEFAULT_UIDS)])
+        i += 1
+
+    return base + rr
+
 def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
+    """
+    Assign contributorId IGNORING any present in JSON:
+      - Ensure each of the DEFAULT_UIDS gets TARGET_PER_USER recipes.
+      - Extra recipes (if any) are assigned round-robin.
+    """
     to_write = []
-    for m in meals:
+
+    assignment = make_assignment_order(len(meals))
+    print(f"Assignment plan: {len(DEFAULT_UIDS)} users × {TARGET_PER_USER} each, "
+          f"{'+' + str(len(meals) - len(DEFAULT_UIDS)*TARGET_PER_USER) + ' extra' if len(meals) > len(DEFAULT_UIDS)*TARGET_PER_USER else 'no extras'}.")
+
+    for idx, m in enumerate(meals):
         id_meal = _clean(m.get("idMeal"))
         if not id_meal:
             continue
         doc_id = f"{id_prefix}{id_meal}"
         doc = normalize_meal(m)
+
+        # Force contributorId from the plan
+        doc["contributorId"] = assignment[idx]
+
         to_write.append((doc_id, doc))
 
     print(f"Uploading {len(to_write)} recipes to /recipes ...")
@@ -200,7 +206,7 @@ def main():
     ap = argparse.ArgumentParser(description="Import TheMealDB JSON into Firestore /recipes + seed /users")
     ap.add_argument("--in", dest="inp", required=True, help="Path to meals.json")
     ap.add_argument("--limit", type=int, default=None, help="Import at most N meals (default: all)")
-    ap.add_argument("--id-prefix", type=str, default="tmdb_", help="Prefix for recipe doc IDs (default: tmdb_)")
+    ap.add_argument("--id-prefix", type=str, default="", help="Prefix for recipe doc IDs (default: '')")
     ap.add_argument("--merge", action="store_true", help="Use merge=True for writes (default: overwrite doc)")
     args = ap.parse_args()
 
@@ -219,7 +225,7 @@ def main():
     # Upload users first
     upload_users(db, SYNTHETIC_USERS)
 
-    # Upload meals
+    # Upload meals (forces contributorId assignment: 20 per user)
     upload_meals(db, meals, id_prefix=args.id_prefix, merge=args.merge)
 
     print("Done.")
