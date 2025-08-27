@@ -1,20 +1,6 @@
 #!/usr/bin/env python3
 """
-Import TheMealDB meals.json into Firebase Firestore.
-
-Input format (your previously fetched file):
-{
-  "source": "TheMealDB",
-  "api_key_used": "...",
-  "count_requested": 100,
-  "count_collected": 100,
-  "meals": [ { ... TheMealDB meal object ..., "contributor_id": "<UID>"? }, ... ]
-}
-
-Each meal will be normalized and written to /recipes/{id_prefix}{idMeal}.
-- Default id_prefix: "tmdb_"  (avoid collisions with your Food.com integer IDs)
-- If a meal has "contributor_id", it is written to "contributorId" (string UID).
-- Rating fields are initialized to 0 so your app can aggregate later.
+Import TheMealDB meals.json into Firebase Firestore + seed synthetic users.
 
 Usage:
   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/serviceAccount.json
@@ -31,20 +17,69 @@ from tqdm import tqdm
 import firebase_admin
 from firebase_admin import credentials, firestore
 
-
 # ---------------------------
 # Firebase init
 # ---------------------------
 def ensure_app():
     if not firebase_admin._apps:
-        creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-        if creds_path and os.path.isfile(creds_path):
-            firebase_admin.initialize_app(credentials.Certificate(creds_path))
-        else:
-            # Falls back to ADC if available (gcloud auth, etc.)
-            firebase_admin.initialize_app()
+        cred_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        if not cred_path:
+            raise ValueError("GOOGLE_APPLICATION_CREDENTIALS not set in environment variables")
+        
+        cred = credentials.Certificate(cred_path)
+        firebase_admin.initialize_app(cred)
     return firestore.client()
 
+# ---------------------------
+# Contributor (user) defaults
+# ---------------------------
+DEFAULT_UIDS = [
+    "DOWx7tYj1mWpPnHP3gIITMD7Cnl2",
+    "GQLfXrDMBqYI5uaEYkw0LSzTVGZ2",
+    "fSELsXbX7rNX65jTQhjSEwKO03g2",
+    "lHEa94N7iCNeVd3T1pteoQ2Fhdh2",
+    "TZtKbXI1YsPvchXYZLQ02srRQkH3",
+    "1KD0XKqVirO10ALwqcys8peVgPD2"
+]
+
+SYNTHETIC_USERS = [
+    {
+        "uid": DEFAULT_UIDS[0],
+        "name": "Kim Chau",
+        "email": "lekimchau@gmail.com",
+        "bio" : "Love Cooking Italian food",
+    },
+    {
+        "uid": DEFAULT_UIDS[1],
+        "name": "Con Meo",
+        "email": "conmeo@gmail.com",
+        "bio" : "Love Cooking Italian food",
+    },
+    {
+        "uid": DEFAULT_UIDS[2],
+        "name": "Con Cho",
+        "email": "concho@gmail.com",
+        "bio" : "Love Cooking Italian food"   
+ },
+    {
+        "uid": DEFAULT_UIDS[3],
+        "name": "Con Ca",
+        "email": "conca@gmail.com",
+        "bio" : "Love Cooking Italian food" 
+   },
+    {
+        "uid": DEFAULT_UIDS[4],
+        "name": "Con Cao",
+        "email": "concao@gmail.com",
+        "bio" : "Love Cooking Italian food"
+    },
+    {
+        "uid": DEFAULT_UIDS[5],
+        "name": "Con Chim",
+        "email": "conchim@gmail.com",
+        "bio" : "Love Cooking Italian food" 
+  },
+]
 
 # ---------------------------
 # Normalization helpers
@@ -56,18 +91,12 @@ def _clean(s: Optional[str]) -> Optional[str]:
     return s2 if s2 else None
 
 def split_tags(str_tags: Optional[str]) -> List[str]:
-    """
-    TheMealDB uses a comma-separated string in `strTags`, e.g. "Pasta,Meat,Curry".
-    """
     if not str_tags:
         return []
     tags = [t.strip() for t in str(str_tags).split(",")]
     return [t for t in tags if t]
 
 def extract_ingredients(meal: Dict[str, Any]) -> List[Dict[str, str]]:
-    """
-    Build a compact [{ingredient, measure}] list from strIngredient1..20 / strMeasure1..20.
-    """
     out: List[Dict[str, str]] = []
     for i in range(1, 21):
         ing = _clean(meal.get(f"strIngredient{i}"))
@@ -82,7 +111,6 @@ def build_search_keywords(name: Optional[str], category: Optional[str], area: Op
     if category: parts += str(category).lower().split()
     if area: parts += str(area).lower().split()
     parts += [t.lower() for t in tags]
-    # unique, keep order
     seen = set()
     result = []
     for p in parts:
@@ -92,9 +120,6 @@ def build_search_keywords(name: Optional[str], category: Optional[str], area: Op
     return result
 
 def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Convert raw TheMealDB meal to your Firestore recipe document.
-    """
     name = _clean(meal.get("strMeal"))
     category = _clean(meal.get("strCategory"))
     area = _clean(meal.get("strArea"))
@@ -105,11 +130,9 @@ def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
     str_tags = _clean(meal.get("strTags"))
     tags = split_tags(str_tags)
     ingredients = extract_ingredients(meal)
-    contributor_uid = _clean(meal.get("contributor_id"))  # from your earlier enrichment step
+    contributor_uid = _clean(meal.get("contributor_id"))
 
-    # Compose Firestore doc
-    doc = {
-        # core
+    return {
         "name": name or "",
         "category": category,
         "area": area,
@@ -118,31 +141,20 @@ def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
         "youtubeUrl": youtube,
         "sourceUrl": source_url,
         "tags": tags,
-        "ingredients": ingredients,  # [{ingredient, measure}, ...]
-
-        # data you can compute/fill later in app
-        "minutes": 0,  # TheMealDB has no prep time; keep schema compatible
-        "contributorId": contributor_uid,  # string UID from your list
+        "ingredients": ingredients,
+        "minutes": 0,
+        "contributorId": contributor_uid,
         "n_steps": len(instructions.split("\n")) if instructions else 0,
         "n_ingredients": len(ingredients),
-
-        # ratings/engagement (initialized)
         "ratingAvg": 0.0,
         "ratingCount": 0,
         "ratingBuckets": {"1":0,"2":0,"3":0,"4":0,"5":0},
         "popularity": 0,
         "lastInteractionAt": None,
-
-        # search helpers
         "searchKeywords": build_search_keywords(name, category, area, tags),
-
-        # provenance
         "source": "TheMealDB",
         "externalId": _clean(meal.get("idMeal")),
     }
-
-    return doc
-
 
 # ---------------------------
 # Firestore uploader
@@ -152,10 +164,6 @@ def chunk_iterable(seq, n):
         yield seq[i:i + n]
 
 def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
-    """
-    Upload normalized meals to /recipes/{id_prefix}{idMeal}, batched.
-    """
-    # Prepare documents
     to_write = []
     for m in meals:
         id_meal = _clean(m.get("idMeal"))
@@ -166,7 +174,7 @@ def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
         to_write.append((doc_id, doc))
 
     print(f"Uploading {len(to_write)} recipes to /recipes ...")
-    for batch in tqdm(list(chunk_iterable(to_write, 450)), desc="Firestore batches", unit="batch"):
+    for batch in tqdm(list(chunk_iterable(to_write, 450)), desc="Firestore meal batches", unit="batch"):
         wb = db.batch()
         for doc_id, doc in batch:
             ref = db.collection("recipes").document(doc_id)
@@ -176,19 +184,26 @@ def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
                 wb.set(ref, doc)
         wb.commit()
 
+def upload_users(db, users: List[Dict[str, Any]]):
+    print(f"Uploading {len(users)} synthetic users to /users ...")
+    for batch in tqdm(list(chunk_iterable(users, 450)), desc="Firestore user batches", unit="batch"):
+        wb = db.batch()
+        for user in batch:
+            ref = db.collection("users").document(user["uid"])
+            wb.set(ref, user, merge=True)
+        wb.commit()
 
 # ---------------------------
 # Main
 # ---------------------------
 def main():
-    ap = argparse.ArgumentParser(description="Import TheMealDB JSON into Firestore /recipes")
+    ap = argparse.ArgumentParser(description="Import TheMealDB JSON into Firestore /recipes + seed /users")
     ap.add_argument("--in", dest="inp", required=True, help="Path to meals.json")
     ap.add_argument("--limit", type=int, default=None, help="Import at most N meals (default: all)")
-    ap.add_argument("--id-prefix", type=str, default="", help="Prefix for recipe doc IDs (default: tmdb_)")
+    ap.add_argument("--id-prefix", type=str, default="tmdb_", help="Prefix for recipe doc IDs (default: tmdb_)")
     ap.add_argument("--merge", action="store_true", help="Use merge=True for writes (default: overwrite doc)")
     args = ap.parse_args()
 
-    # Load JSON
     with open(args.inp, "r", encoding="utf-8") as f:
         payload = json.load(f)
 
@@ -199,11 +214,15 @@ def main():
     if args.limit is not None:
         meals = meals[: max(0, args.limit)]
 
-    # Init Firestore + upload
     db = ensure_app()
+
+    # Upload users first
+    upload_users(db, SYNTHETIC_USERS)
+
+    # Upload meals
     upload_meals(db, meals, id_prefix=args.id_prefix, merge=args.merge)
+
     print("Done.")
 
 if __name__ == "__main__":
     main()
-
