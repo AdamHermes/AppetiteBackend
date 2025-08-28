@@ -2,6 +2,17 @@
 
 `uvicorn app.main:app --reload --port 8000`
 
+## Todo
+
+**`GET /api/v1/recipes/feed`**
+  Personalized “For You” feed
+
+**`POST /api/v1/recipes/events`**
+  log user events (impression, click, like, save, share) for recommend system
+
+**`POST /api/v1/recipes/feedback`**
+  explicit feedback (like/dislike/hide) if you want a separate, simpler body (post it include the recipe id)
+
 ## API Endpoints (Current)
 
 ### Auth
