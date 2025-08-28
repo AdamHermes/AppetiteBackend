@@ -42,6 +42,16 @@
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
 
+* **`GET /api/v1/recipes/search`**
+  Search and filter recipes with optional fuzzy ranking.
+    - Coarse filtering is performed in Firestore (by `searchKeywords`, `category`, `area`, and minutes range).
+    - If `minutes_bucket` is used, query orders by `minutes` first to satisfy Firestore’s inequality rule. Secondary order by `sort` if provided.
+    - When `sort` is set, results are returned strictly in Firestore order (no fuzzy, normal `limit+1` pagination).
+    - When `sort` is not set and `name` is present, endpoint overfetches (`~3x limit`) and applies fuzzy ranking client-side, then trims to `limit`.
+    - Pagination token:
+      - With fuzzy (no `sort`): token is taken from the last returned item’s `id` when `limit` items are returned.
+      - Otherwise: token comes from the raw Firestore batch (standard `limit+1` behavior).
+
 ### Debug
 
 * **`GET /api/v1/debug/firebase`**
