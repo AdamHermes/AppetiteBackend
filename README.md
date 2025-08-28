@@ -64,5 +64,35 @@
 
 
 # Database Initialization
+### Comments
 
+* **`POST /api/v1/recipes/{recipe_id}/comments`**  
+  Add a comment to a recipe.  
+  **Body:**  
+  ```json
+  {
+    "text": "Your comment text"
+  }
+  ```
+  > Requires `Authorization: Bearer <Firebase ID Token>`
+  Recipe_id is the external_id
+
+* **`GET /api/v1/recipes/{recipe_id}/comments`**  
+  Recipe_id is the external_id
+  List comments for a recipe.  
+  **Query:**  
+  - `limit` (optional, default: 20)  
+  **Response:**  
+  ```json
+  {
+    "items": [
+      {
+        "userId": "...",
+        "userName": "...",
+        "text": "...",
+        "createdAt": 1234567890.0
+      }
+    ]
+  }
+  ```
 Still update ...
