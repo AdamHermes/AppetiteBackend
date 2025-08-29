@@ -1,0 +1,157 @@
+from typing import Any, Dict, List, Optional
+from firebase_admin import firestore
+from app.db.firestore import db
+from app.schemas.recipes import RecipeCreate
+from app.utils.search import fuzzy_filter, make_keywords  # ensure make_keywords exists
+
+# ---------- internal helpers ----------
+def _doc_to_public_recipe(doc_snap) -> Dict[str, Any]:
+    d = doc_snap.to_dict() or {}
+    d["id"] = doc_snap.id
+    return d
+
+def _validate_positive_limit(limit: int, max_limit: int = 100) -> int:
+    return max(1, min(limit, max_limit))
+
+# ---------- services ----------
+def list_by_contributor(uid: str, limit: int, page_token: Optional[str]) -> Dict[str, Any]:
+    limit = _validate_positive_limit(limit)
+
+    coll = db.collection("recipes")
+    q = (coll.where("contributorId", "==", uid)
+             .order_by("__name__")
+             .limit(limit + 1))
+
+    if page_token:
+        token_ref = coll.document(page_token)
+        token_snap = token_ref.get()
+        if not token_snap.exists:
+            raise ValueError("Invalid page_token (doc not found).")
+        tok = token_snap.to_dict() or {}
+        if tok.get("contributorId") != uid:
+            raise PermissionError("page_token does not belong to this contributor.")
+        q = q.start_after(token_snap)
+
+    docs = list(q.stream())
+    has_more = len(docs) > limit
+    page_docs = docs[:limit]
+
+    items = [_doc_to_public_recipe(s) for s in page_docs]
+    next_token = page_docs[-1].id if (has_more and page_docs) else None
+    return {"items": items, "nextPageToken": next_token}
+
+def get_recipe_by_id(id: str) -> Optional[Dict[str, Any]]:
+    snap = db.collection("recipes").document(id).get()
+    return _doc_to_public_recipe(snap) if snap.exists else None
+
+def create_recipe(uid: str, body: RecipeCreate) -> Dict[str, Any]:
+    coll = db.collection("recipes")
+    data: Dict[str, Any] = {
+        "name": body.name.strip(),
+        "description": (body.description or "").strip(),
+        "category": (body.category or "").strip() or None,
+        "area": (body.area or "").strip() or None,
+        "minutes": body.minutes or 30,
+        "tags": [t.strip() for t in (body.tags or []) if t and t.strip()],
+        "images": [u.strip() for u in (body.images or []) if u and u.strip()],
+        "ingredients": [i.dict() for i in (body.ingredients or [])],
+        "steps": [s.strip() for s in (body.steps or []) if s and s.strip()],
+        "contributorId": uid,
+        "searchKeywords": make_keywords(
+            body.name, body.category or "", body.area or "", body.tags or []
+        ),
+        "popularity": 0,
+        "ratingAvg": 0.0,
+        "ratingCount": 0,
+        "createdAt": firestore.SERVER_TIMESTAMP,
+        "updatedAt": firestore.SERVER_TIMESTAMP,
+    }
+    ref = coll.document()
+    ref.set(data)
+    snap = ref.get()
+    if not snap.exists:
+        raise RuntimeError("Failed to create recipe.")
+    return _doc_to_public_recipe(snap)
+
+def search_recipes(
+    *,
+    name: Optional[str],
+    sort: Optional[str],
+    categories: Optional[List[str]],
+    areas: Optional[List[str]],
+    minutes_bucket: Optional[str],
+    limit: int,
+    page_token: Optional[str],
+    fuzzy_threshold: int = 60,
+    enable_fuzzy: bool = True,
+) -> Dict[str, Any]:
+    limit = _validate_positive_limit(limit)
+
+    coll = db.collection("recipes")
+    q = coll
+
+    used_name_search = False
+    if name:
+        terms = name.strip().lower().split()
+        if terms:
+            q = q.where("searchKeywords", "array_contains_any", terms[:10])
+            used_name_search = True
+
+    if categories:
+        cats = [c.strip() for c in categories if c and c.strip()]
+        if cats:
+            q = q.where("category", "==", cats[0]) if len(cats) == 1 else q.where("category", "in", cats[:10])
+
+    if areas:
+        ars = [a.strip() for a in areas if a and a.strip()]
+        if ars:
+            q = q.where("area", "==", ars[0]) if len(ars) == 1 else q.where("area", "in", ars[:10])
+
+    if minutes_bucket:
+        if minutes_bucket == "quick":
+            q = q.where("minutes", "<=", 15)
+        elif minutes_bucket == "short":
+            q = q.where("minutes", "<=", 30)
+        elif minutes_bucket == "medium":
+            q = q.where("minutes", "<=", 45)
+        elif minutes_bucket == "long":
+            q = q.where("minutes", ">", 60)
+
+    ordered = False
+    if minutes_bucket:
+        q = q.order_by("minutes", direction=firestore.Query.ASCENDING)
+        ordered = True
+
+    if sort == "popularity":
+        q = q.order_by("popularity", direction=firestore.Query.DESCENDING)
+        ordered = True
+    elif sort == "rating":
+        q = q.order_by("ratingAvg", direction=firestore.Query.DESCENDING)
+        ordered = True
+
+    if not ordered and not used_name_search:
+        q = q.order_by("__name__")
+
+    if page_token:
+        token_ref = coll.document(page_token)
+        token_snap = token_ref.get()
+        if not token_snap.exists:
+            raise ValueError("Invalid page_token (doc not found).")
+        q = q.start_after(token_snap)
+
+    fetch_size = (limit * 3 + 1) if (name and enable_fuzzy and fuzzy_threshold > 0 and not sort) else (limit + 1)
+    docs = list(q.limit(fetch_size).stream())
+
+    items = [_doc_to_public_recipe(s) for s in docs]
+
+    if name and enable_fuzzy and fuzzy_threshold > 0 and not sort:
+        items = fuzzy_filter(items, name, fuzzy_threshold, limit)
+    else:
+        items = items[:limit]
+
+    if name and enable_fuzzy and fuzzy_threshold > 0 and not sort:
+        next_token = items[-1]["id"] if len(items) == limit else None
+    else:
+        next_token = docs[-1].id if len(docs) == fetch_size else None
+
+    return {"items": items, "nextPageToken": next_token}

@@ -1,5 +1,34 @@
 from rapidfuzz import fuzz
 from typing import List, Dict, Any, Tuple
+import re
+
+_WORD_RE = re.compile(r"[a-z0-9]+")
+
+def tokens(s: str) -> List[str]:
+    s = (s or "").lower()
+    return _WORD_RE.findall(s)
+
+def prefixes(token: str, max_len: int = 10) -> List[str]:
+    max_len = max(1, max_len)
+    return [token[:i] for i in range(1, min(len(token), max_len) + 1)]
+
+def make_keywords(name: str, category: str = "", area: str = "", tags: List[str] = None) -> List[str]:
+    fields = [name, category or "", area or "", " ".join(tags or [])]
+    toks: List[str] = []
+    for f in fields:
+        for t in tokens(f):
+            toks.append(t)
+            toks.extend(prefixes(t))
+    # dedupe and cap
+    out, seen = [], set()
+    for t in toks:
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+        if len(out) >= 300:
+            break
+    return out
+
 
 def fuzzy_filter(items: List[Dict[str, Any]], query: str, score_cutoff: int = 60, limit: int = 20) -> List[Dict[str, Any]]:
     """

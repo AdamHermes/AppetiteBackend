@@ -1,14 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from firebase_admin import firestore
 from app.auth import get_current_user, FirebaseUser
-from pydantic import BaseModel
 from datetime import datetime
+from app.schemas.comments import CommentIn
 
 router = APIRouter(prefix="/api/v1/recipes", tags=["recipes"])
 db = firestore.client()
-
-class CommentIn(BaseModel):
-    text: str
 
 @router.post("/{recipe_id}/comments")
 def add_comment(
