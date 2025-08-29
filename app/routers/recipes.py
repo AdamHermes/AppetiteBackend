@@ -6,6 +6,7 @@ from firebase_admin import firestore
 
 from app.auth import get_current_user, FirebaseUser
 from app.utils.search import fuzzy_filter
+from fastapi import status
 
 # --- Firestore init (safe even if already initialized elsewhere) ---
 if not firebase_admin._apps:
@@ -81,6 +82,26 @@ def my_recipes(
     """Convenience endpoint: current user's recipes (uses Firebase auth)."""
     return recipes_by_contributor(user.uid, limit=limit, page_token=page_token)
 
+@router.get("/{id}")
+def get_recipe(
+    id: str,
+) -> Dict[str, Any]:
+    """
+    Get a single recipe by Firestore document ID.
+
+    Response shape:
+    {
+      "id": "<doc id>",
+      ...<other recipe fields>...
+    }
+    """
+    snap = db.collection("recipes").document(id).get()
+    if not snap.exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found.")
+
+    # Reuse the shared mapper to attach `id` and keep a consistent shape
+    recipe = _doc_to_public_recipe(snap)
+    return recipe
 
 @router.get("/search")
 def search_recipes(

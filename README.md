@@ -4,6 +4,8 @@
 
 ## Todo
 
+indefinitely suspended!
+
 **`GET /api/v1/recipes/feed`**
   Personalized “For You” feed
 
@@ -41,6 +43,9 @@
   Convenience endpoint — returns recipes of the currently authenticated user.
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
+
+* **`GET /api/v1/recipes/{id}`**
+  Get recipe details by id
 
 * **`GET /api/v1/recipes/search`**
   Search and filter recipes with optional fuzzy ranking.
