@@ -19,15 +19,15 @@ indefinitely suspended!
 
 ### Auth
 
-* **`POST /api/v1/recipes`**
-  Create the recipe
-
 * **`GET /api/v1/auth/me`**
   Returns the authenticated user’s profile (uid, email, provider).
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
 
 ### Recipes
+
+* **`POST /api/v1/recipes`**
+  Create the recipe
 
 * **`GET /api/v1/recipes/by-contributor/{uid}`**
   Returns all recipes contributed by the specified user.
