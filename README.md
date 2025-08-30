@@ -19,6 +19,9 @@ indefinitely suspended!
 
 ### Auth
 
+* **`POST /api/v1/recipes`**
+  Create the recipe
+
 * **`GET /api/v1/auth/me`**
   Returns the authenticated user’s profile (uid, email, provider).
 

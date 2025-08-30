@@ -61,12 +61,10 @@ def create_recipe(uid: str, body: RecipeCreate) -> Dict[str, Any]:
             body.name, body.category or "", body.area or "", body.tags or []
         ),
         "popularity": 0,
-        "ratingAvg": 0.0,
-        "ratingCount": 0,
         "createdAt": firestore.SERVER_TIMESTAMP,
         "updatedAt": firestore.SERVER_TIMESTAMP,
     }
-    ref = coll.document()
+    ref = coll.document() # auto-ID allocated here
     ref.set(data)
     snap = ref.get()
     if not snap.exists:
