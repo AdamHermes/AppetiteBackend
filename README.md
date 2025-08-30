@@ -47,7 +47,7 @@ indefinitely suspended!
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
 
-* **`GET /api/v1/recipes/{id}`**
+* **`GET /api/v1/recipes/id/{id}`**
   Get recipe details by id
 
 * **`GET /api/v1/recipes/search`**

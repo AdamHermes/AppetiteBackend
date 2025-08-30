@@ -31,7 +31,7 @@ def my_recipes(
 ):
     return recipes_by_contributor_endpoint(user.uid, limit=limit, page_token=page_token)
 
-@router.get("/{id}")
+@router.get("/id/{id}")
 def get_recipe(id: str) -> Dict[str, Any]:
     rec = svc_get_recipe_by_id(id)
     if not rec:
