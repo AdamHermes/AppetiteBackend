@@ -1,6 +1,7 @@
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, conint 
+from firebase_admin import firestore
 
 from app.auth import get_current_user, FirebaseUser
 from app.schemas.recipes import RecipeCreate
@@ -133,3 +134,49 @@ def get_saved_recipes(
             detail=str(e)
         )
 
+class RateIn(BaseModel):
+    value: conint(ge=1, le=5)  # Only allow 1-5
+
+@router.post("/{recipe_id}/rate")
+def rate_recipe(
+    recipe_id: str,
+    rating: RateIn,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Rate a recipe (1-5 stars). Each user can rate a recipe once.
+    Updates ratingBuckets, ratingCount, and ratingAvg.
+    """
+    recipe_ref = firestore.client().collection("recipes").document(recipe_id)
+    user_rating_ref = recipe_ref.collection("ratings").document(user.uid)
+
+    # Check if user already rated
+    prev = user_rating_ref.get()
+    batch = firestore.client().batch()
+
+    # Remove previous rating from buckets if exists
+    if prev.exists:
+        prev_value = prev.to_dict().get("value")
+        if prev_value == rating.value:
+            return {"message": "Already rated with this value."}
+        batch.update(recipe_ref, {f"ratingBuckets.{str(prev_value)}": firestore.Increment(-1)})
+    else:
+        batch.update(recipe_ref, {"ratingCount": firestore.Increment(1)})
+
+    # Add new rating to buckets
+    batch.update(recipe_ref, {f"ratingBuckets.{str(rating.value)}": firestore.Increment(1)})
+    batch.set(user_rating_ref, {"value": rating.value})
+
+    batch.commit()
+
+    # Recalculate average
+    recipe_doc = recipe_ref.get()
+    buckets = recipe_doc.to_dict().get("ratingBuckets", {})
+    count = recipe_doc.to_dict().get("ratingCount", 0)
+    avg = (
+        sum(int(star) * buckets.get(star, 0) for star in ["1", "2", "3", "4", "5"]) / count
+        if count > 0 else 0.0
+    )
+    recipe_ref.update({"ratingAvg": round(avg, 1)})
+
+    return {"message": "Rating updated", "ratingAvg": round(avg, 1), "ratingCount": count, "ratingBuckets": buckets}
