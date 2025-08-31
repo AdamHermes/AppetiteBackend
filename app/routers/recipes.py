@@ -1,5 +1,6 @@
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 
 from app.auth import get_current_user, FirebaseUser
 from app.schemas.recipes import RecipeCreate
@@ -8,6 +9,9 @@ from app.services.recipes import (
     get_recipe_by_id as svc_get_recipe_by_id,
     create_recipe as svc_create_recipe,
     search_recipes as svc_search_recipes,
+    save_recipe_for_user as svc_save_recipes,
+    unsave_recipes_for_user as svc_unsave_recipe,
+    get_saved_recipes_for_user as svc_get_saved_recipes,
 )
 
 router = APIRouter(prefix="/api/v1/recipes", tags=["recipes"])
@@ -72,3 +76,60 @@ def search_recipes(
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    
+
+class SaveRecipeRequest(BaseModel):
+    recipe_id: str
+
+@router.post("/save", status_code=status.HTTP_200_OK)
+def save_recipe(
+    body: SaveRecipeRequest,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Save a recipe for the current user.
+    Returns the full saved recipe object.
+    """
+    try:
+        # Use service layer to save the recipe
+        recipe = svc_save_recipes(user.uid, body.recipe_id)
+        if not recipe:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found.")
+        return {"savedrecipe": recipe}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+@router.post("/unsave", status_code=status.HTTP_200_OK)
+def unsave_recipe(
+    body: SaveRecipeRequest,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    try:
+        removed_recipe = svc_unsave_recipe(user.uid, body.recipe_id)
+        if not removed_recipe:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found or not saved.")
+        return {"removedRecipe": removed_recipe}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+@router.get("/saved", status_code=status.HTTP_200_OK)
+def get_saved_recipes(
+    user: FirebaseUser = Depends(get_current_user),
+):
+    """
+    Get all saved recipes for the current user.
+    Returns a list of RecipeFire objects.
+    """
+    try:
+        saved_recipes = svc_get_saved_recipes(user.uid)  # no limit, no page_token
+        return {"savedrecipes": saved_recipes}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
+

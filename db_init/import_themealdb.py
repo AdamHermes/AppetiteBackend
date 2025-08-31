@@ -111,7 +111,8 @@ def normalize_meal(meal: Dict[str, Any]) -> Dict[str, Any]:
         "tags": tags,
         "ingredients": ingredients,
         "minutes": 0,
-        "contributorId": None,  # will be set below
+        "contributorId": None, 
+        "contributorName": None, # will be set below
         "n_steps": len(instructions.split("\n")) if instructions else 0,
         "n_ingredients": len(ingredients),
         "ratingAvg": 0.0,
@@ -162,7 +163,7 @@ def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
       - Extra recipes (if any) are assigned round-robin.
     """
     to_write = []
-
+    uid_to_name = {u["uid"]: u.get("name", "Unknown") for u in SYNTHETIC_USERS}
     assignment = make_assignment_order(len(meals))
     print(f"Assignment plan: {len(DEFAULT_UIDS)} users × {TARGET_PER_USER} each, "
           f"{'+' + str(len(meals) - len(DEFAULT_UIDS)*TARGET_PER_USER) + ' extra' if len(meals) > len(DEFAULT_UIDS)*TARGET_PER_USER else 'no extras'}.")
@@ -175,7 +176,9 @@ def upload_meals(db, meals: List[Dict[str, Any]], id_prefix: str, merge: bool):
         doc = normalize_meal(m)
 
         # Force contributorId from the plan
-        doc["contributorId"] = assignment[idx]
+        uid = assignment[idx]
+        doc["contributorId"] = uid
+        doc["contributorName"] = uid_to_name.get(uid, "Unknown")
 
         to_write.append((doc_id, doc))
 

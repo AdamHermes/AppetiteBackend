@@ -155,3 +155,51 @@ def search_recipes(
         next_token = docs[-1].id if len(docs) == fetch_size else None
 
     return {"items": items, "nextPageToken": next_token}
+
+
+
+
+def save_recipe_for_user(user_id: str, recipe_id: str):
+    user_ref = db.collection("users").document(user_id)
+    # Use arrayUnion to safely add without duplicates
+    user_ref.update({"savedrecipes": firestore.ArrayUnion([recipe_id])})
+    return {"message": "Recipe saved successfully", "recipe_id": recipe_id}
+
+
+
+def unsave_recipes_for_user(user_id: str, recipe_id: str) :
+    user_ref = db.collection("users").document(user_id)
+    user_doc = user_ref.get()
+    if not user_doc.exists:
+        raise ValueError("User not found.")
+
+    saved_recipes = user_doc.to_dict().get("savedrecipes", [])
+    if recipe_id not in saved_recipes:
+        return {"message": "Recipe was not saved.", "recipe_id": recipe_id}
+
+    # Remove recipe ID from savedrecipes array
+    user_ref.update({"savedrecipes": firestore.ArrayRemove([recipe_id])})
+
+    return {"message": "Recipe unsaved successfully", "recipe_id": recipe_id}
+
+
+def   get_saved_recipes_for_user(user_id: str):
+    print("Fetching saved recipes for user:", user_id)
+    user_ref = db.collection("users").document(user_id)
+    doc = user_ref.get()
+    if not doc.exists:
+        return []
+
+    saved_ids = doc.to_dict().get("savedrecipes", [])
+    print("Saved recipe IDs:", saved_ids)
+    recipes = []
+    for rid in saved_ids:
+        rec_doc = db.collection("recipes").document(rid).get()
+        if rec_doc.exists:
+            recipe_data = rec_doc.to_dict()
+            recipe_data["id"] = rec_doc.id
+            recipes.append(recipe_data)
+    for r in recipes:
+        print("Recipe:", r.get("name"))
+    return recipes
+
