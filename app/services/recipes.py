@@ -3,6 +3,7 @@ from firebase_admin import firestore
 from app.db.firestore import db
 from app.schemas.recipes import RecipeCreate
 from app.utils.search import fuzzy_filter, make_keywords  # ensure make_keywords exists
+from app.utils.users import get_user_public
 
 # ---------- internal helpers ----------
 def _doc_to_public_recipe(doc_snap) -> Dict[str, Any]:
@@ -46,32 +47,86 @@ def get_recipe_by_id(id: str) -> Optional[Dict[str, Any]]:
 
 def create_recipe(uid: str, body: RecipeCreate) -> Dict[str, Any]:
     coll = db.collection("recipes")
+
+    # --- normalize ingredients to {"measure","ingredient"} ---
+    norm_ingredients = []
+    for it in (body.ingredients):
+        d = it.dict() if hasattr(it, "dict") else dict(it)
+        name = (d.get("ingredient") or d.get("name") or "").strip()
+        measure = (d.get("measure") or d.get("amount") or "").strip()
+        if name:
+            norm_ingredients.append({"measure": measure, "ingredient": name})
+
+    # --- steps & counters ---
+    steps = [s.strip() for s in (body.steps or []) if s and s.strip()]
+    n_steps = len(steps)
+    n_ingredients = len(norm_ingredients)
+
+    # --- thumbnail (prefer explicit field, else first image if provided) ---
+    thumbnail = getattr(body, "thumbnail", None) or (
+        (body.images[0].strip() if getattr(body, "images", None) else None)
+    )
+
+    # --- search keywords (lowercased, deduped) ---
+    def _mk_keywords():
+        parts = []
+        parts += (body.name or "").lower().split()
+        if body.category:
+            parts += (body.category or "").lower().split()
+        if body.area:
+            parts += (body.area or "").lower().split()
+        parts += [t.lower().strip() for t in (body.tags or []) if t and t.strip()]
+        # If you already have make_keywords(), you can merge both sets:
+        try:
+            parts += list(make_keywords(body.name, body.category or "", body.area or "", body.tags or []))
+        except NameError:
+            pass
+        # de-dupe while preserving order
+        seen, out = set(), []
+        for p in parts:
+            if p and p not in seen:
+                seen.add(p); out.append(p)
+        return out
+
     data: Dict[str, Any] = {
-        "name": body.name.strip(),
-        "description": (body.description or "").strip(),
+        # core
+        "name": (body.name or "").strip(),
         "category": (body.category or "").strip() or None,
         "area": (body.area or "").strip() or None,
-        "minutes": body.minutes or 30,
-        "tags": [t.strip() for t in (body.tags or []) if t and t.strip()],
-        "images": [u.strip() for u in (body.images or []) if u and u.strip()],
-        "ingredients": [i.dict() for i in (body.ingredients or [])],
-        "steps": [s.strip() for s in (body.steps or []) if s and s.strip()],
+        "minutes": body.minutes or 0,  # your DB shows 0 as default
+        "tags": [t for t in (body.tags or []) if t and str(t).strip()],  # keep original casing like DB
+        "thumbnail": thumbnail,
+        "ingredients": norm_ingredients,
+        "steps": steps,
+
+        # meta aligned with DB sample
         "contributorId": uid,
-        "searchKeywords": make_keywords(
-            body.name, body.category or "", body.area or "", body.tags or []
-        ),
+        "contributorName": get_user_public(uid)["name"],
+        "source": getattr(body, "source", None) or "App",
+        "youtubeUrl": getattr(body, "youtubeUrl", None) or None,
+        "lastInteractionAt": None,
+
+        # derived
+        "searchKeywords": _mk_keywords(),
+        "n_ingredients": n_ingredients,
+        "n_steps": n_steps,
         "popularity": 0,
-        "ratingAvg": 0.0,
-        "ratingCount": 0,
+
+        # timestamps
         "createdAt": firestore.SERVER_TIMESTAMP,
         "updatedAt": firestore.SERVER_TIMESTAMP,
     }
-    ref = coll.document()
+
+    # remove keys with value None (to match your existing docs’ sparsity)
+    data = {k: v for k, v in data.items() if v is not None}
+
+    ref = coll.document()  # auto-ID
     ref.set(data)
     snap = ref.get()
     if not snap.exists:
         raise RuntimeError("Failed to create recipe.")
-    return _doc_to_public_recipe(snap)
+    return _doc_to_public_recipe(snap)  # attaches "id" for clients, not stored
+
 
 def search_recipes(
     *,

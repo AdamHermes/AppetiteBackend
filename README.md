@@ -26,6 +26,9 @@ indefinitely suspended!
 
 ### Recipes
 
+* **`POST /api/v1/recipes`**
+  Create the recipe
+
 * **`GET /api/v1/recipes/by-contributor/{uid}`**
   Returns all recipes contributed by the specified user.
 
@@ -44,7 +47,7 @@ indefinitely suspended!
 
   > Requires `Authorization: Bearer <Firebase ID Token>`
 
-* **`GET /api/v1/recipes/{id}`**
+* **`GET /api/v1/recipes/id/{id}`**
   Get recipe details by id
 
 * **`GET /api/v1/recipes/search`**
