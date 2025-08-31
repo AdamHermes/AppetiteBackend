@@ -50,3 +50,47 @@ def get_user_info(uid: str):
 def get_my_user_info(user: FirebaseUser = Depends(get_current_user)):
     """Fetch info for the currently authenticated user"""
     return get_user_info(uid=user.uid)
+
+
+class ProfileCreate(BaseModel):
+    name: str
+    email: str
+
+@router.post("/me", response_model=Profile)
+def create_my_profile(
+    profile: ProfileCreate,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Create user profile after signup.
+    """
+    user_ref = db.collection("users").document(user.uid)
+    user_data = {
+        "uid": user.uid,                
+        "name": profile.name,
+        "email": profile.email,
+        "profileUrl": None,
+        "bio": "",
+        "savedRecipes": []
+    }
+    user_ref.set(user_data, merge=True)
+    return get_user_info(uid=user.uid)
+
+class ProfileUpdate(BaseModel):
+    profileUrl: Optional[str] = None
+    bio: Optional[str] = None
+
+@router.patch("/me", response_model=Profile)
+def update_my_profile(
+    update: ProfileUpdate,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Update profile photo and bio.
+    """
+    user_ref = db.collection("users").document(user.uid)
+    update_data = {k: v for k, v in update.dict().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    user_ref.set(update_data, merge=True)
+    return get_user_info(uid=user.uid)
