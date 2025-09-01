@@ -138,7 +138,7 @@ def get_saved_recipes(
 
 @router.get("/all", status_code=status.HTTP_200_OK)
 def get_all_recipes(
-    limit: int = Query(20, ge=1, le=100, description="Max items to return"),
+    limit: int = Query(100, ge=1, le=100, description="Max items to return"),
     page_token: Optional[str] = Query(None, description="Document ID cursor for next page"),
 ) -> Dict[str, Any]:
     """

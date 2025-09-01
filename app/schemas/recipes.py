@@ -10,6 +10,7 @@ class RecipeCreate(BaseModel):
     category: Optional[str] = None
     area: Optional[str] = None
     minutes: int = 0
+    ratingAvg: Optional[float] = None
     tags: Optional[List[str]] = None
     thumbnail: Optional[str] = None
     ingredients: List[Ingredient] = []   # now only ingredient+measure

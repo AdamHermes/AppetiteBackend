@@ -94,6 +94,7 @@ def create_recipe(uid: str, body: RecipeCreate) -> Dict[str, Any]:
         "category": (body.category or "").strip() or None,
         "area": (body.area or "").strip() or None,
         "minutes": body.minutes or 0,  # your DB shows 0 as default
+        "ratingAvg": body.ratingAvg if body.ratingAvg is not None else 0.0,
         "tags": [t for t in (body.tags or []) if t and str(t).strip()],  # keep original casing like DB
         "thumbnail": thumbnail,
         "ingredients": norm_ingredients,
@@ -280,6 +281,6 @@ def list_all_recipes(limit: int = 20, page_token: Optional[str] = None):
         last_doc_id = doc.id
 
     return {
-        "recipes": recipes,
+        "items": recipes,
         "nextPageToken": last_doc_id if len(recipes) == limit else None,
     }

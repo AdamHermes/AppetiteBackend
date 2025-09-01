@@ -1,26 +1,28 @@
-import requests
+import firebase_admin
+from firebase_admin import credentials, firestore
+from collections import Counter
 
-# Firebase project info
-API_KEY = "AIzaSyDZrVUaom1p8JajPlFGkMuoGXLHS1U9ieg"  # from Firebase console > Project settings > Web API key
-email = "concac@gmail.com"
-password = "123456"
+# Initialize Firebase Admin
+cred = credentials.Certificate("./app/serviceAccount.json")  # path to your Firebase service account key
+firebase_admin.initialize_app(cred)
 
-# Step 1: Sign in with email/password using Firebase REST API
-url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={API_KEY}"
-payload = {
-    "email": email,
-    "password": password,
-    "returnSecureToken": True
-}
+db = firestore.client()
 
-res = requests.post(url, json=payload)
-id_token = res.json().get("idToken")
+# Get all recipes
+recipes_ref = db.collection("recipes")
+docs = recipes_ref.stream()
 
-print("Firebase ID Token:", id_token)
+# Collect all areas
+areas = []
+for doc in docs:
+    data = doc.to_dict()
+    if "area" in data:
+        areas.append(data["area"])
 
-# Step 2: Use that token to call your FastAPI backend
-backend_url = "http://127.0.0.1:8000/v1/auth/me"
-headers = {"Authorization": f"Bearer {id_token}"}
-resp = requests.get(backend_url, headers=headers)
+# Count recipes per area
+area_counts = Counter(areas)
 
-print("Backend response:", resp.json())
+# Print counts
+print("Recipe counts by area:")
+for area, count in area_counts.items():
+    print(f"{area}: {count}")
