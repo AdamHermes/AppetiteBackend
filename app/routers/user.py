@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional,List
 from google.cloud import firestore
 from app.auth import get_current_user, FirebaseUser
 router = APIRouter(prefix="/api/v1/user", tags=["User"])
@@ -94,3 +94,36 @@ def update_my_profile(
         raise HTTPException(status_code=400, detail="No data to update")
     user_ref.set(update_data, merge=True)
     return get_user_info(uid=user.uid)
+
+@router.get("/all", response_model=List[Profile])
+def get_all_users():
+    """
+    Fetch all users from the database.
+    """
+    users_ref = db.collection("users").stream()
+    users = []
+
+    for doc in users_ref:
+        user_data = doc.to_dict() or {}
+        uid = doc.id
+
+        # Count recipes created by this user
+        recipes = (
+            db.collection("recipes")
+            .where("contributorId", "==", uid)
+            .stream()
+        )
+        recipe_count = sum(1 for _ in recipes)
+
+        users.append(
+            Profile(
+                id=uid,
+                name=user_data.get("name", "Unknown"),
+                email=user_data.get("email"),
+                bio=user_data.get("bio"),
+                profileUrl=user_data.get("profileUrl"),
+                recipesCount=recipe_count,
+            )
+        )
+
+    return users
