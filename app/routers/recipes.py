@@ -180,3 +180,20 @@ def rate_recipe(
     recipe_ref.update({"ratingAvg": round(avg, 1)})
 
     return {"message": "Rating updated", "ratingAvg": round(avg, 1), "ratingCount": count, "ratingBuckets": buckets}
+
+@router.get("/{recipe_id}/my-rating", status_code=status.HTTP_200_OK)
+def get_my_rating(
+    recipe_id: str,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Get the current user's star rating for a recipe.
+    Returns {"value": int} if rated, or {"value": None} if not rated.
+    """
+    recipe_ref = firestore.client().collection("recipes").document(recipe_id)
+    user_rating_ref = recipe_ref.collection("ratings").document(user.uid)
+    doc = user_rating_ref.get()
+    if doc.exists:
+        return {"value": doc.to_dict().get("value")}
+    else:
+        return {"value": None}
