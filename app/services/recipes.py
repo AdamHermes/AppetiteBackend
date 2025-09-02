@@ -94,6 +94,7 @@ def create_recipe(uid: str, body: RecipeCreate) -> Dict[str, Any]:
         "category": (body.category or "").strip() or None,
         "area": (body.area or "").strip() or None,
         "minutes": body.minutes or 0,  # your DB shows 0 as default
+        "ratingAvg": body.ratingAvg if body.ratingAvg is not None else 0.0,
         "tags": [t for t in (body.tags or []) if t and str(t).strip()],  # keep original casing like DB
         "thumbnail": thumbnail,
         "ingredients": norm_ingredients,
@@ -258,3 +259,28 @@ def   get_saved_recipes_for_user(user_id: str):
         print("Recipe:", r.get("name"))
     return recipes
 
+
+
+def list_all_recipes(limit: int = 20, page_token: Optional[str] = None):
+    query = db.collection("recipes").order_by("createdAt").limit(limit)
+
+    if page_token:
+        start_doc = db.collection("recipes").document(page_token).get()
+        if not start_doc.exists:
+            raise ValueError("Invalid page token")
+        query = query.start_after(start_doc)
+
+    docs = query.stream()
+    recipes = []
+    last_doc_id = None
+
+    for doc in docs:
+        data = doc.to_dict()
+        data["id"] = doc.id
+        recipes.append(data)
+        last_doc_id = doc.id
+
+    return {
+        "items": recipes,
+        "nextPageToken": last_doc_id if len(recipes) == limit else None,
+    }

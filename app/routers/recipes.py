@@ -13,6 +13,7 @@ from app.services.recipes import (
     save_recipe_for_user as svc_save_recipes,
     unsave_recipes_for_user as svc_unsave_recipe,
     get_saved_recipes_for_user as svc_get_saved_recipes,
+    list_all_recipes as svc_list_all_recipes,
 )
 
 router = APIRouter(prefix="/api/v1/recipes", tags=["recipes"])
@@ -134,6 +135,22 @@ def get_saved_recipes(
             detail=str(e)
         )
 
+
+@router.get("/all", status_code=status.HTTP_200_OK)
+def get_all_recipes(
+    limit: int = Query(100, ge=1, le=100, description="Max items to return"),
+    page_token: Optional[str] = Query(None, description="Document ID cursor for next page"),
+) -> Dict[str, Any]:
+    """
+    Get all recipes in the database.
+    Supports pagination via `limit` and `page_token`.
+    """
+    try:
+        return svc_list_all_recipes(limit=limit, page_token=page_token)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 class RateIn(BaseModel):
     value: conint(ge=1, le=5)  # Only allow 1-5
 
