@@ -1,5 +1,9 @@
+import json
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter, Depends, HTTPException, Query, status,
+    UploadFile, File, Body, Form
+)
 from pydantic import BaseModel, conint 
 from firebase_admin import firestore
 
@@ -14,6 +18,7 @@ from app.services.recipes import (
     unsave_recipes_for_user as svc_unsave_recipe,
     get_saved_recipes_for_user as svc_get_saved_recipes,
     list_all_recipes as svc_list_all_recipes,
+    upload_recipe_image as svc_upload_recipe_image
 )
 
 router = APIRouter(prefix="/api/v1/recipes", tags=["recipes"])
@@ -43,13 +48,6 @@ def get_recipe(id: str) -> Dict[str, Any]:
     if not rec:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found.")
     return rec
-
-@router.post("/", status_code=status.HTTP_201_CREATED)
-def create_recipe(body: RecipeCreate, user: FirebaseUser = Depends(get_current_user)) -> Dict[str, Any]:
-    try:
-        return svc_create_recipe(user.uid, body)
-    except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 @router.get("/search")
 def search_recipes(
@@ -154,6 +152,12 @@ def get_all_recipes(
 class RateIn(BaseModel):
     value: conint(ge=1, le=5)  # Only allow 1-5
 
+
+
+# ---------------------------
+# Recipe Rating Endpoints
+# ---------------------------
+
 @router.post("/{recipe_id}/rate")
 def rate_recipe(
     recipe_id: str,
@@ -214,3 +218,43 @@ def get_my_rating(
         return {"value": doc.to_dict().get("value")}
     else:
         return {"value": None}
+    
+
+# ---------------------------
+# Create Recipe (included image upload)
+# ---------------------------
+
+# @router.post("/", status_code=status.HTTP_201_CREATED)
+# async def create_recipe(
+#     body: RecipeCreate, 
+#     file: UploadFile = File(...),
+#     user: FirebaseUser = Depends(get_current_user)
+# ) -> Dict[str, Any]:
+#     try:
+#         return svc_create_recipe(user.uid, file, body)
+#     except RuntimeError as e:
+#         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+# @router.post("/{recipe_id}/image", status_code=status.HTTP_200_OK)
+# async def upload_recipe_image(
+#     recipe_id: str,
+#     file: UploadFile = File(...),
+# ):
+#     return svc_upload_recipe_image(recipe_id, file)
+
+@router.post("/", status_code=status.HTTP_201_CREATED)
+async def create_recipe(
+    data: str = Form(...),                 # JSON string for RecipeCreate
+    file: UploadFile = File(...),          # forces binary image
+    user: FirebaseUser = Depends(get_current_user),
+):
+    try:
+        body = RecipeCreate(**json.loads(data))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid recipe data: {e}")
+
+    try:
+        recipe = await svc_create_recipe(user.uid, file, body)   # <-- await
+        return recipe
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
