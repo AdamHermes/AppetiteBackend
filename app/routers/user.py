@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional,List
-from google.cloud import firestore
+from firebase_admin import firestore
 from app.auth import get_current_user, FirebaseUser
 router = APIRouter(prefix="/api/v1/user", tags=["User"])
 

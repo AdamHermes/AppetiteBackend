@@ -8,51 +8,50 @@ from fastapi import Depends, Header, HTTPException, status
 from firebase_admin import auth, credentials
 import firebase_admin
 
-# --- Load .env early (so GOOGLE_APPLICATION_CREDENTIALS is visible) ---
-try:
-    # install: pip install python-dotenv
-    from dotenv import load_dotenv
-    load_dotenv()  # loads .env from project root if present
-except Exception:
-    pass
-
+# --- Logging setup ---
 logger = logging.getLogger("auth")
 logger.setLevel(logging.INFO)
-
-# --- Strict Firebase Admin initialization (no silent fallback) ---
+from dotenv import load_dotenv
+load_dotenv()
+# --- Firebase Admin initialization ---
 if not firebase_admin._apps:
-    creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-    if not creds_path:
-        raise RuntimeError(
-            "GOOGLE_APPLICATION_CREDENTIALS is not set. "
-            "Point it at your serviceAccount.json."
-        )
+    # Try Railway-style JSON env first
+    fb_sa_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+    project_id = None
 
-    cred_file = Path(creds_path)
-    if not cred_file.is_file():
-        raise RuntimeError(
-            f"GOOGLE_APPLICATION_CREDENTIALS points to a missing file: {cred_file}"
-        )
+    if fb_sa_json:
+        try:
+            sa = json.loads(fb_sa_json)
+            project_id = sa.get("project_id")
+            cred = credentials.Certificate(sa)
+            firebase_admin.initialize_app(cred, {"projectId": project_id} if project_id else None)
+            logger.info(f"Firebase Admin initialized from FIREBASE_SERVICE_ACCOUNT_JSON for project: {project_id}")
+        except Exception as e:
+            raise RuntimeError(f"Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON: {e}")
 
-    # (Optional) read project_id from the JSON for visibility
-    try:
-        with cred_file.open("r", encoding="utf-8") as f:
-            sa = json.load(f)
-        project_id = sa.get("project_id")
-    except Exception as e:
-        raise RuntimeError(f"Failed to read service account JSON: {e}")
+    else:
+        # Fallback: look for GOOGLE_APPLICATION_CREDENTIALS file path (local dev)
+        creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        if not creds_path:
+            raise RuntimeError(
+                "No Firebase credentials found. "
+                "Set FIREBASE_SERVICE_ACCOUNT_JSON (Railway) or GOOGLE_APPLICATION_CREDENTIALS (local)."
+            )
 
-    if not project_id:
-        raise RuntimeError(
-            f"Service account JSON has no 'project_id': {cred_file}"
-        )
+        cred_file = Path(creds_path)
+        if not cred_file.is_file():
+            raise RuntimeError(f"GOOGLE_APPLICATION_CREDENTIALS points to a missing file: {cred_file}")
 
-    # Initialize with the certificate; passing projectId makes it explicit
-    firebase_admin.initialize_app(
-        credentials.Certificate(str(cred_file)),
-        {"projectId": project_id}
-    )
-    logger.info(f"Firebase Admin initialized for project: {project_id}")
+        try:
+            with cred_file.open("r", encoding="utf-8") as f:
+                sa = json.load(f)
+            project_id = sa.get("project_id")
+        except Exception as e:
+            raise RuntimeError(f"Failed to read service account JSON: {e}")
+
+        cred = credentials.Certificate(str(cred_file))
+        firebase_admin.initialize_app(cred, {"projectId": project_id} if project_id else None)
+        logger.info(f"Firebase Admin initialized from file for project: {project_id}")
 
 # --- Simple user container ---
 class FirebaseUser:
