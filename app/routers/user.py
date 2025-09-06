@@ -1,8 +1,11 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 from pydantic import BaseModel
 from typing import Optional,List
 from firebase_admin import firestore
 from app.auth import get_current_user, FirebaseUser
+import cloudinary
+import cloudinary.uploader
+
 router = APIRouter(prefix="/api/v1/user", tags=["User"])
 
 db = firestore.Client()
@@ -77,22 +80,50 @@ def create_my_profile(
     return get_user_info(uid=user.uid)
 
 class ProfileUpdate(BaseModel):
-    profileUrl: Optional[str] = None
+    name: Optional[str] = None
     bio: Optional[str] = None
+    profileUrl: Optional[str] = None
 
 @router.patch("/me", response_model=Profile)
 def update_my_profile(
     update: ProfileUpdate,
     user: FirebaseUser = Depends(get_current_user)
 ):
-    """
-    Update profile photo and bio.
-    """
-    user_ref = db.collection("users").document(user.uid)
     update_data = {k: v for k, v in update.dict().items() if v is not None}
     if not update_data:
-        raise HTTPException(status_code=400, detail="No data to update")
+        raise HTTPException(status_code=400, detail="No fields to update")
+    user_ref = db.collection("users").document(user.uid)
     user_ref.set(update_data, merge=True)
+    return get_user_info(uid=user.uid)
+
+@router.post("/me/photo", response_model=Profile)
+async def upload_my_profile_photo(
+    file: UploadFile = File(...),
+    user: FirebaseUser = Depends(get_current_user)
+):
+    """
+    Upload a profile photo to Cloudinary and update profileUrl in Firestore.
+    """
+
+    # Read file content
+    contents = await file.read()
+
+    # Upload to Cloudinary
+    result = cloudinary.uploader.upload(
+        contents,
+        public_id=f"profile_photos/user_{user.uid}_profile",
+        overwrite=True,
+        resource_type="image"
+    )
+    image_url = result.get("secure_url")
+
+    if not image_url:
+        raise HTTPException(status_code=500, detail="Image upload failed")
+
+    # Update Firestore user profile
+    user_ref = db.collection("users").document(user.uid)
+    user_ref.set({"profileUrl": image_url}, merge=True)
+
     return get_user_info(uid=user.uid)
 
 @router.get("/all", response_model=List[Profile])
