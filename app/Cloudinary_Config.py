@@ -1,9 +1,12 @@
+import os
 import cloudinary
-import cloudinary.uploader
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # configure with your dashboard credentials
 cloudinary.config(
-    cloud_name="dbcp47rg8",
-    api_key="684336924458496",
-    api_secret="PkKrvruWSNovDyB_dzgdWcInH9s"
+    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.getenv("CLOUDINARY_API_KEY"),
+    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
 )

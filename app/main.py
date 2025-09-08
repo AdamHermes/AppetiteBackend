@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     app.state.id_mapping = ids
     logger.info("Feature index ready")
 
-    yield   # 👈 this is where the app runs
+    yield   # Where the app runs
 
     # --- Shutdown ---
     logger.info("Shutting down app…")
