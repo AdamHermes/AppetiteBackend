@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 import os
 from app.routers import recipes, auth, debug, comments, user, searchSimRecipe #, feed
+import app.Cloudinary_Config
 
 app = FastAPI(title="Appetite App", version="1.0.0")
 
