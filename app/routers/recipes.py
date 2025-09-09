@@ -15,7 +15,7 @@ from app.services.recipes import (
     create_recipe as svc_create_recipe,
     search_recipes as svc_search_recipes,
     save_recipe_for_user as svc_save_recipes,
-    unsave_recipes_for_user as svc_unsave_recipe,
+    unsave_recipe_for_user as svc_unsave_recipe,
     get_saved_recipes_for_user as svc_get_saved_recipes,
     list_all_recipes as svc_list_all_recipes,
     upload_recipe_image as svc_upload_recipe_image

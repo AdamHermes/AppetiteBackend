@@ -139,26 +139,50 @@ def search_recipes(
 
 def save_recipe_for_user(user_id: str, recipe_id: str):
     user_ref = db.collection("users").document(user_id)
-    # Use arrayUnion to safely add without duplicates
+    recipe_ref = db.collection("recipes").document(recipe_id)
+
+    # 1. Add recipe_id to user's savedrecipes safely
     user_ref.update({"savedrecipes": firestore.ArrayUnion([recipe_id])})
-    return {"message": "Recipe saved successfully", "recipe_id": recipe_id}
+
+    # 2. Increment saveCount atomically
+    recipe_ref.update({"saveCount": firestore.Increment(1)})
+
+    return {
+        "message": "Recipe saved successfully",
+        "recipe_id": recipe_id
+    }
 
 
 
-def unsave_recipes_for_user(user_id: str, recipe_id: str) :
+def unsave_recipe_for_user(user_id: str, recipe_id: str):
     user_ref = db.collection("users").document(user_id)
+    recipe_ref = db.collection("recipes").document(recipe_id)
+
     user_doc = user_ref.get()
     if not user_doc.exists:
         raise ValueError("User not found.")
 
     saved_recipes = user_doc.to_dict().get("savedrecipes", [])
     if recipe_id not in saved_recipes:
-        return {"message": "Recipe was not saved.", "recipe_id": recipe_id}
+        return {
+            "message": "Recipe was not saved.",
+            "recipe_id": recipe_id
+        }
 
-    # Remove recipe ID from savedrecipes array
+    # 1. Remove recipe_id from user's savedrecipes
     user_ref.update({"savedrecipes": firestore.ArrayRemove([recipe_id])})
 
-    return {"message": "Recipe unsaved successfully", "recipe_id": recipe_id}
+    # 2. Decrement saveCount atomically (but not below 0)
+    recipe_snapshot = recipe_ref.get()
+    if recipe_snapshot.exists:
+        current_count = recipe_snapshot.to_dict().get("saveCount", 0)
+        if current_count > 0:
+            recipe_ref.update({"saveCount": firestore.Increment(-1)})
+
+    return {
+        "message": "Recipe unsaved successfully",
+        "recipe_id": recipe_id
+    }
 
 
 def get_saved_recipes_for_user(user_id: str):
