@@ -1,7 +1,9 @@
 *.pyc
 app/serviceAccount.json
+app/serviceAccount_clone.json
 app/serviceAccount1.json
 app/serviceAccount2.json
+idea.txt
 
 # Python cache and compiled files
 __pycache__/

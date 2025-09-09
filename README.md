@@ -62,7 +62,7 @@ indefinitely suspended!
 
 ### Hand-free AI agent
 
-* **`GET /api/v1//voice-agent/{recipe_id}`**
+* **`GET /api/v1/voice-agent/{recipe_id}`**
   Input: Recipe ID, current step index, Audio file
   Return: Audio file, flag (the next intent of user)
 

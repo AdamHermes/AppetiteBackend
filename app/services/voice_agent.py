@@ -1,7 +1,7 @@
 from fastapi import Request, UploadFile
 import tempfile
 from loguru import logger
-from app.services.gemini_service import gemini_classify_intent
+from app.services.gemini_api import gemini_classify_intent
 
 KEYWORDS = {
     "next": ["next", "tiếp", "tiếp theo"],
