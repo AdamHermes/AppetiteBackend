@@ -60,6 +60,12 @@ indefinitely suspended!
       - With fuzzy (no `sort`): token is taken from the last returned item’s `id` when `limit` items are returned.
       - Otherwise: token comes from the raw Firestore batch (standard `limit+1` behavior).
 
+### Hand-free AI agent
+
+* **`GET /api/v1//voice-agent/{recipe_id}`**
+  Input: Recipe ID, current step index, Audio file
+  Return: Audio file, flag (the next intent of user)
+
 ### Debug
 
 * **`GET /api/v1/debug/firebase`**
