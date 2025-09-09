@@ -1,23 +1,16 @@
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
-from pydantic import BaseModel
 from typing import Optional,List
 from firebase_admin import firestore
 from app.auth import get_current_user, FirebaseUser
 import cloudinary
 import cloudinary.uploader
+from app.services.users import svc_get_all_users, Profile, ProfileCreate,ProfileUpdate
 
 router = APIRouter(prefix="/api/v1/user", tags=["User"])
 
-db = firestore.Client()
-
+from app.db.firestore import db
 # Response model
-class Profile(BaseModel):
-    profileUrl: Optional[str] = None
-    id: str
-    name: str
-    email: Optional[str] = None
-    bio: Optional[str] = None
-    recipesCount: int = 0
+
 
 
 @router.get("/info/{uid}", response_model=Profile)
@@ -55,9 +48,7 @@ def get_my_user_info(user: FirebaseUser = Depends(get_current_user)):
     return get_user_info(uid=user.uid)
 
 
-class ProfileCreate(BaseModel):
-    name: str
-    email: str
+
 
 @router.post("/me", response_model=Profile)
 def create_my_profile(
@@ -79,10 +70,7 @@ def create_my_profile(
     user_ref.set(user_data, merge=True)
     return get_user_info(uid=user.uid)
 
-class ProfileUpdate(BaseModel):
-    name: Optional[str] = None
-    bio: Optional[str] = None
-    profileUrl: Optional[str] = None
+
 
 @router.patch("/me", response_model=Profile)
 def update_my_profile(
@@ -128,33 +116,4 @@ async def upload_my_profile_photo(
 
 @router.get("/all", response_model=List[Profile])
 def get_all_users():
-    """
-    Fetch all users from the database.
-    """
-    users_ref = db.collection("users").stream()
-    users = []
-
-    for doc in users_ref:
-        user_data = doc.to_dict() or {}
-        uid = doc.id
-
-        # Count recipes created by this user
-        recipes = (
-            db.collection("recipes")
-            .where("contributorId", "==", uid)
-            .stream()
-        )
-        recipe_count = sum(1 for _ in recipes)
-
-        users.append(
-            Profile(
-                id=uid,
-                name=user_data.get("name", "Unknown"),
-                email=user_data.get("email"),
-                bio=user_data.get("bio"),
-                profileUrl=user_data.get("profileUrl"),
-                recipesCount=recipe_count,
-            )
-        )
-
-    return users
+    return svc_get_all_users()
