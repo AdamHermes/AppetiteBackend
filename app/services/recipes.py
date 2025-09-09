@@ -325,3 +325,23 @@ async def create_recipe(uid: str, file, body: RecipeCreate) -> Dict[str, Any]:
     if not snap.exists:
         raise RuntimeError("Failed to create recipe.")
     return _doc_to_public_recipe(snap)  # attaches "id" for clients, not stored
+
+
+# ---------------------------
+# Helpers to fetch the step text from database (Firestore)
+# ---------------------------
+
+def get_step(recipe_id: str, step_index: int) -> str:
+    doc = db.collection("recipes").document(recipe_id).get()
+    data = doc.to_dict()
+    steps = data.get("steps", [])
+    if 0 <= step_index < len(steps):
+        return steps[step_index]
+    return "No step found."
+
+
+def get_next_step(recipe_id: str, step_index: int) -> str:
+    return get_step(recipe_id, step_index + 1)
+
+def get_previous_step(recipe_id: str, step_index: int) -> str:
+    return get_step(recipe_id, step_index - 1)

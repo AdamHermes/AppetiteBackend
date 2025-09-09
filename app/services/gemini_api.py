@@ -1,0 +1,107 @@
+import os
+import google.generativeai as genai
+from loguru import logger
+from app.db.firestore import db
+
+from app.services.recipes import get_step
+
+
+# Configure Gemini
+genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+
+VALID_INTENTS = ["next", "previous", "repeat", "question", "noise"]
+
+
+async def gemini_classify_intent(text: str) -> str:
+    """
+    Use Gemini to classify user text into: (next | previous | repeat | question | noise)
+    """
+
+    logger.info(f"Gemini intent classification for: {text}")
+
+    prompt = f"""
+    You are an intent classification assistant for a cooking voice agent.
+    Classify the user's utterance into exactly one of these categories:
+    - next
+    - previous
+    - repeat
+    - question
+    - noise (anything irrelevant, unclear, or small talk)
+
+    User said: "{text}"
+
+    Return only the label.
+    """
+
+    try:
+        model = genai.GenerativeModel("gemini-2.5-flash")  # free-tier model
+        response = model.generate_content(prompt)
+        label = response.text.strip().lower()
+
+        if label in VALID_INTENTS:
+            return label
+        else:
+            return "noise"
+
+    except Exception as e:
+        logger.error(f"Gemini classify intent failed: {e}")
+        return "noise"
+
+async def gemini_answer(recipe_id: str, question: str, step_index: int) -> str:
+    """
+    Use Gemini to answer a user question about the recipe.
+    Provide recipe name, ingredients, all steps, and current step for context.
+    """
+    try:
+        # Load recipe doc
+        doc = db.collection("recipes").document(recipe_id).get()
+        if not doc.exists:
+            return "I couldn’t find this recipe."
+
+        recipe = doc.to_dict()
+        name = recipe.get("name", "Unnamed recipe")
+        category = recipe.get("category", "")
+        area = recipe.get("area", "")
+        ingredients = recipe.get("ingredients", [])
+        steps = recipe.get("steps", [])
+
+        # Format ingredients nicely
+        ingredients_text = "\n".join(
+            f"- {ing.get('ingredient')} ({ing.get('measure')})"
+            for ing in ingredients
+        )
+
+        # Format steps
+        steps_text = "\n".join(
+            f"{i+1}. {s}" for i, s in enumerate(steps)
+        )
+
+        current_step = get_step(recipe_id, step_index)
+
+        # Prompt for Gemini
+        prompt = f"""
+        You are a helpful cooking assistant.
+        Only answer questions using the provided recipe context. 
+        Do not make up instructions beyond what is given.
+
+        Recipe: {name}
+        Category: {category}, Area: {area}
+
+        Ingredients:
+        {ingredients_text}
+
+        Steps:
+        {steps_text}
+
+        Current step (#{step_index+1}): {current_step}
+
+        User’s question: "{question}"
+        """
+
+        model = genai.GenerativeModel("gemini-2.5-flash")
+        response = model.generate_content(prompt)
+        return response.text.strip()
+
+    except Exception as e:
+        logger.error(f"Gemini Q&A failed: {e}")
+        return "Sorry, I couldn't answer that."
