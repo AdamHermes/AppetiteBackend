@@ -15,12 +15,11 @@ from app.services.recipes import (
     create_recipe as svc_create_recipe,
     search_recipes as svc_search_recipes,
     save_recipe_for_user as svc_save_recipes,
-    unsave_recipes_for_user as svc_unsave_recipe,
+    unsave_recipe_for_user as svc_unsave_recipe,
     get_saved_recipes_for_user as svc_get_saved_recipes,
     list_all_recipes as svc_list_all_recipes,
     upload_recipe_image as svc_upload_recipe_image
 )
-from app.services.users import svc_get_all_users
 
 router = APIRouter(prefix="/api/v1/recipes", tags=["recipes"])
 
@@ -132,42 +131,6 @@ def get_saved_recipes(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e)
-        )
-
-
-@router.get("/saved/all", status_code=status.HTTP_200_OK)
-def get_all_saved_recipes():
-    """
-    Get all saved recipes from all users.
-    Returns a single concatenated list of RecipeFire objects.
-    """
-    try:
-        # Step 1: Get all user IDs
-        all_users = svc_get_all_users()  # returns List[FirebaseUser] or list of uids
-        all_uids = [user.id for user in all_users]
-
-        # Step 2: Fetch saved recipes for each user
-        all_saved_recipes = []
-        for uid in all_uids:
-            user_recipes = svc_get_saved_recipes(uid)
-            all_saved_recipes.extend(user_recipes)  # concatenate lists
-
-        # Optional: remove duplicates based on recipe ID
-        seen = set()
-        unique_recipes = []
-        for recipe in all_saved_recipes:
-            if recipe["id"] not in seen:
-                unique_recipes.append(recipe)
-                seen.add(recipe["id"])
-
-        return {"savedrecipes": unique_recipes}
-
-    except Exception as e:
-        import traceback
-        print("Full error:", traceback.format_exc())  # ✅ will show the real error in logs
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )
 
 
