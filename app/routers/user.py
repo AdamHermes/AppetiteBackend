@@ -82,6 +82,14 @@ def update_my_profile(
         raise HTTPException(status_code=400, detail="No fields to update")
     user_ref = db.collection("users").document(user.uid)
     user_ref.set(update_data, merge=True)
+
+    # If name is being updated, also update contributorName in recipes
+    if "name" in update_data:
+        new_name = update_data["name"]
+        recipes_ref = db.collection("recipes").where("contributorId", "==", user.uid)
+        for recipe_doc in recipes_ref.stream():
+            recipe_doc.reference.update({"contributorName": new_name})
+
     return get_user_info(uid=user.uid)
 
 @router.post("/me/photo", response_model=Profile)
