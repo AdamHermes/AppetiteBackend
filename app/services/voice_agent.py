@@ -1,13 +1,46 @@
-from fastapi import Request, UploadFile
+from fastapi import Request, UploadFile, File
 import tempfile
 from loguru import logger
-from app.services.gemini_api import gemini_classify_intent
+from app.services.gemini_api import gemini_classify_intent, gemini_answer
+from app.services.recipes import (
+    get_next_step, get_previous_step, get_step
+)
 
 KEYWORDS = {
     "next": ["next", "tiếp", "tiếp theo"],
     "previous": ["previous", "back", "quay lại", "trước"],
     "repeat": ["repeat", "again", "nhắc lại", "lặp lại"],
 }
+
+async def voice_agent_inference(
+    request: Request,
+    recipe_id: str,
+    current_step: int,
+    file: UploadFile = File(...)
+):
+    # 1. STT
+    text = await transcribe_audio(request, file)
+
+    # 2. Intent Detection
+    intent = await detect_intent(text)
+
+    # 3. Handle intent
+    if intent == "next":
+        response_text = get_next_step(recipe_id, current_step)
+    elif intent == "previous":
+        response_text = get_previous_step(recipe_id, current_step)
+    elif intent == "repeat":
+        response_text = get_step(recipe_id, current_step)
+    elif intent == "question":
+        response_text = await gemini_answer(recipe_id, text, current_step)
+    else:
+        return {"intent": "noise", "text_response": "", "audio_url": None}
+
+    return {
+        "intent": intent,
+        "text_response": response_text,
+    }
+    
 
 async def transcribe_audio(request: Request, file: UploadFile) -> str:
     model = request.app.state.whisper
