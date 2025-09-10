@@ -84,9 +84,11 @@ async def gemini_answer(recipe_id: str, question: str, step_index: int) -> str:
 
         # Prompt for Gemini
         prompt = f"""
-        You are a helpful cooking assistant.
-        Only answer questions using the provided recipe context. 
-        Do not make up instructions beyond what is given.
+        You are a friendly cooking assistant.
+        Base your answers mainly on the provided recipe context. 
+        If the user asks about modifications or extra ingredients not in the recipe,
+        you may politely explain that it is not in the original recipe,
+        but you can still suggest how it could be added or adapted.
 
         Recipe: {name}
         Category: {category}, Area: {area}
@@ -100,7 +102,10 @@ async def gemini_answer(recipe_id: str, question: str, step_index: int) -> str:
         Current step (#{step_index+1}): {current_step}
 
         User’s question: "{question}"
+
+        Answer in a natural, conversational tone that feels supportive and succinct.
         """
+
 
         model = genai.GenerativeModel("gemini-2.5-flash")
         response = model.generate_content(prompt)

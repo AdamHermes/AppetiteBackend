@@ -1,3 +1,4 @@
+import time
 from fastapi import Request, UploadFile, File
 import tempfile
 from loguru import logger
@@ -18,6 +19,8 @@ async def voice_agent_inference(
     current_step: int,
     file: UploadFile = File(...)
 ):
+    start_time = time.perf_counter()
+
     # 1. STT
     text = await transcribe_audio(request, file)
 
@@ -34,7 +37,12 @@ async def voice_agent_inference(
     elif intent == "question":
         response_text = await gemini_answer(recipe_id, text, current_step)
     else:
-        return {"intent": "noise", "text_response": "", "audio_url": None}
+        elapsed = time.perf_counter() - start_time
+        logger.info(f"[voice_agent] Took {elapsed:.2f} sec (intent=noise)")
+        return {"intent": "noise", "text_response": "", "elapsed_time": elapsed}
+
+    elapsed = time.perf_counter() - start_time
+    logger.info(f"[voice_agent] Took {elapsed:.2f} sec (intent={intent})")
 
     return {
         "intent": intent,
@@ -43,6 +51,7 @@ async def voice_agent_inference(
     
 
 async def transcribe_audio(request: Request, file: UploadFile) -> str:
+    start_time = time.perf_counter()
     model = request.app.state.whisper
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
@@ -50,7 +59,10 @@ async def transcribe_audio(request: Request, file: UploadFile) -> str:
         tmp_path = tmp.name
 
     logger.info(f"Transcribing {tmp_path}")
-    result = model.transcribe(tmp_path, language="vi")
+    result = model.transcribe(tmp_path)
+
+    elapsed = time.perf_counter() - start_time
+    logger.info(f"[transcribe_audio] Took {elapsed:.2f} sec")
     return result["text"].strip()
 
 async def detect_intent(text: str) -> str:
@@ -68,6 +80,7 @@ async def detect_intent(text: str) -> str:
     # 1. Rule-based detection
     for intent, keywords in KEYWORDS.items():
         if any(kw in lower_text for kw in keywords):
+            logger.info(f"Rule-based classification")
             return intent
 
     # 2. If text ends with '?' or looks like a question → "question"
@@ -75,6 +88,7 @@ async def detect_intent(text: str) -> str:
         return "question"
 
     # 3. Fallback to Gemini zero-shot classification
+    logger.info(f"Gemini classification")
     intent = await gemini_classify_intent(lower_text)
 
     return intent 
