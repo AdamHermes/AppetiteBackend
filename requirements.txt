@@ -20,3 +20,4 @@ nltk
 sqlmodel
 cloudinary
 pyngrok
+google-generativeai
