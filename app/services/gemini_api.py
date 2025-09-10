@@ -1,7 +1,11 @@
 import os
 import google.generativeai as genai
 from loguru import logger
+from PIL import Image
+from io import BytesIO
+import json
 from app.db.firestore import db
+
 
 from app.services.recipes import get_step
 
@@ -105,3 +109,36 @@ async def gemini_answer(recipe_id: str, question: str, step_index: int) -> str:
     except Exception as e:
         logger.error(f"Gemini Q&A failed: {e}")
         return "Sorry, I couldn't answer that."
+    
+
+
+# Choose a lightweight model for structured extraction
+
+async def extract_ingredients_from_image(image_bytes: bytes):
+    """
+    Send image to Gemini and extract ingredient names.
+    Returns a list like ["tomato", "egg", "olive oil"]
+    """
+    # Convert bytes → PIL → send as inline image
+    pil_img = Image.open(BytesIO(image_bytes)).convert("RGB")
+
+    prompt = (
+        "Extract a clean JSON array of ingredients visible in this image. "
+        "Return ONLY a JSON array of lowercase strings, like: [\"tomato\", \"egg\"]"
+    )
+
+    try:
+        model = genai.GenerativeModel("gemini-2.5-flash")  # free-tier model
+        response = model.generate_content([prompt, pil_img])
+        raw_text = response.text.strip()
+
+        # Sometimes Gemini adds ```json ... ```
+        raw_text = raw_text.strip("`").replace("json", "").strip()
+
+        ingredients = json.loads(raw_text)
+        return [ing.strip().lower() for ing in ingredients if isinstance(ing, str)]
+
+    except Exception as e:
+        print("⚠️ Failed to parse Gemini response:", e)
+        return []
+
