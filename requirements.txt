@@ -1,0 +1,23 @@
+fastapi
+uvicorn
+firebase-admin
+flask
+torch
+torchvision
+torchaudio
+transformers
+tiktoken
+faiss-cpu
+openai-whisper
+clip @ git+https://github.com/openai/CLIP.git@dcba3cb2e2827b402d2701e7e1c7d9fed8a20ef1
+spacy
+scikit-learn
+pandas
+numpy
+matplotlib
+pillow
+nltk
+sqlmodel
+cloudinary
+pyngrok
+google-generativeai

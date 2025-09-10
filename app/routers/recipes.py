@@ -224,24 +224,6 @@ def get_my_rating(
 # Create Recipe (included image upload)
 # ---------------------------
 
-# @router.post("/", status_code=status.HTTP_201_CREATED)
-# async def create_recipe(
-#     body: RecipeCreate, 
-#     file: UploadFile = File(...),
-#     user: FirebaseUser = Depends(get_current_user)
-# ) -> Dict[str, Any]:
-#     try:
-#         return svc_create_recipe(user.uid, file, body)
-#     except RuntimeError as e:
-#         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
-
-# @router.post("/{recipe_id}/image", status_code=status.HTTP_200_OK)
-# async def upload_recipe_image(
-#     recipe_id: str,
-#     file: UploadFile = File(...),
-# ):
-#     return svc_upload_recipe_image(recipe_id, file)
-
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def create_recipe(
     data: str = Form(...),                 # JSON string for RecipeCreate

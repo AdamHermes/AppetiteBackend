@@ -5,6 +5,7 @@ from app.db.firestore import db
 from app.schemas.recipes import RecipeCreate
 from app.utils.search import fuzzy_filter, make_keywords  # ensure make_keywords exists
 from app.utils.users import get_user_public
+import cloudinary
 
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
 MAX_BYTES = 5 * 1024 * 1024  # 5MB
@@ -237,17 +238,20 @@ async def upload_recipe_image(file) -> str:
     if file.content_type not in ALLOWED_MIME:
         raise ValueError("Unsupported image type. Use jpg/png/webp.")
     
-    # unique storage url path
     ext = (file.filename or "upload").split(".")[-1].lower()
-    blob_path = f"recipes/{uuid.uuid4()}.{ext}"
-    bucket = storage.bucket()
-    blob = bucket.blob(blob_path)
+    public_id = f"recipes/{uuid.uuid4()}.{ext}"
 
-    blob.upload_from_file(file.file, content_type=file.content_type)
-    # create public url
-    blob.make_public()
-    
-    return blob.public_url
+    try:
+        result = cloudinary.uploader.upload(
+            file.file,
+            public_id=public_id,
+            resource_type="image",
+            overwrite=True
+        )
+        return result["secure_url"]
+    except Exception as e:
+        raise RuntimeError(f"Failed to upload image to Cloudinary: {e}")
+
 
 async def create_recipe(uid: str, file, body: RecipeCreate) -> Dict[str, Any]:
     coll = db.collection("recipes")
@@ -321,3 +325,23 @@ async def create_recipe(uid: str, file, body: RecipeCreate) -> Dict[str, Any]:
     if not snap.exists:
         raise RuntimeError("Failed to create recipe.")
     return _doc_to_public_recipe(snap)  # attaches "id" for clients, not stored
+
+
+# ---------------------------
+# Helpers to fetch the step text from database (Firestore)
+# ---------------------------
+
+def get_step(recipe_id: str, step_index: int) -> str:
+    doc = db.collection("recipes").document(recipe_id).get()
+    data = doc.to_dict()
+    steps = data.get("steps", [])
+    if 0 <= step_index < len(steps):
+        return steps[step_index]
+    return "No step found."
+
+
+def get_next_step(recipe_id: str, step_index: int) -> str:
+    return get_step(recipe_id, step_index + 1)
+
+def get_previous_step(recipe_id: str, step_index: int) -> str:
+    return get_step(recipe_id, step_index - 1)
