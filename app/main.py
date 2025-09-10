@@ -9,7 +9,7 @@ from firebase_admin import firestore
 import whisper
 
 
-from app.routers import recipes, auth, debug, comments, user, searchSimRecipe #, feed
+from app.routers import (recipes, auth, debug, comments, user, searchSimRecipe, voice_agent) #, feed
 from app.services.searchSimRecipe import build_faiss_index
 
 @asynccontextmanager
@@ -37,7 +37,8 @@ async def lifespan(app: FastAPI):
 
     # Build FAISS
     logger.info("Fetching and Building feature index...")
-    index, ids = build_faiss_index(app)
+    #index, ids = build_faiss_index(app)
+    index, ids = None, None
     app.state.faiss_index = index
     app.state.id_mapping = ids
     logger.info("Feature index ready")
@@ -67,6 +68,7 @@ def create_app():
     app.include_router(user.router)
     # app.include_router(feed.router)
     app.include_router(comments.router)
+    app.include_router(voice_agent.router)
 
     return app
 
