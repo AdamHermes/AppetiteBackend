@@ -1,4 +1,4 @@
-import os
+﻿import os
 import torch
 import clip
 from contextlib import asynccontextmanager
@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from firebase_admin import firestore
 
-from app.routers import recipes, auth, debug, comments, user, searchSimRecipe #, feed
+from app.routers import recipes, auth, debug, comments, user, searchSimRecipe, follow #, feed
 from app.services.searchSimRecipe import build_faiss_index
 
 @asynccontextmanager
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
     yield   # Where the app runs
 
     # --- Shutdown ---
-    logger.info("Shutting down app…")
+    logger.info("Shutting down app")
 
 
 def create_app():
@@ -55,6 +55,7 @@ def create_app():
     app.include_router(searchSimRecipe.router)
     app.include_router(debug.router)
     app.include_router(user.router)
+    app.include_router(follow.router)
     # app.include_router(feed.router)
     app.include_router(comments.router)
 
