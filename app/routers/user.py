@@ -63,8 +63,8 @@ def create_my_profile(
         "uid": user.uid,                
         "name": profile.name,
         "email": profile.email,
-        "profileUrl": None,
-        "bio": "",
+        "profileUrl": "https://res.cloudinary.com/dbcp47rg8/image/upload/v1757539408/default_ava_oc0ig3.png",
+        "bio": "Hello! I love cooking and sharing recipes.",
         "savedRecipes": []
     }
     user_ref.set(user_data, merge=True)
