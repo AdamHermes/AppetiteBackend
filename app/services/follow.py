@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+﻿from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime, timezone
 from google.cloud import firestore
@@ -37,7 +37,7 @@ def _follow_transaction(transaction, follower_id: str, following_id: str, follow
     })
 
     transaction.update(follower_ref, {"followingCount": firestore.Increment(1)})
-    transaction.update(following_ref, {"followerCount": firestore.Increment(1)})
+    transaction.update(following_ref, {"followersCount": firestore.Increment(1)})
     return True
 
 def svc_follow_user(follower_id: str, following_id: str) -> bool:
@@ -68,7 +68,7 @@ def _unfollow_transaction(transaction, follower_id: str, following_id: str):
 
     transaction.delete(follow_ref)
     transaction.update(follower_ref, {"followingCount": firestore.Increment(-1)})
-    transaction.update(following_ref, {"followerCount": firestore.Increment(-1)})
+    transaction.update(following_ref, {"followersCount": firestore.Increment(-1)})
     return True
 
 def svc_unfollow_user(follower_id: str, following_id: str) -> bool:
@@ -113,3 +113,11 @@ def svc_get_followers_quick(user_id: str, limit: int = 50) -> List[Follow]:
 def svc_get_following_quick(user_id: str, limit: int = 50) -> List[Follow]:
     docs = db.collection("follows").where("followerId", "==", user_id).order_by("createdAt", direction=firestore.Query.DESCENDING).limit(limit).stream()
     return [Follow(id=doc.id, **doc.to_dict()) for doc in docs]
+
+def svc_check_follow_status(follower_id: str, following_id: str) -> bool:
+    if follower_id == following_id:
+        return False
+    
+    follow_ref = db.collection("follows").document(f"{follower_id}_{following_id}")
+    follow_doc = follow_ref.get()
+    return follow_doc.exists
