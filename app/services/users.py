@@ -10,6 +10,8 @@ class Profile(BaseModel):
     email: Optional[str] = None
     bio: Optional[str] = None
     recipesCount: int = 0
+    followersCount: int = 0
+    followingCount: int = 0
 
 class ProfileCreate(BaseModel):
     name: str
@@ -19,6 +21,7 @@ class ProfileUpdate(BaseModel):
     name: Optional[str] = None
     bio: Optional[str] = None
     profileUrl: Optional[str] = None
+
 def svc_get_all_users() -> List[Profile]:
     users_ref = db.collection("users").stream()
     users = []
@@ -43,3 +46,24 @@ def svc_get_all_users() -> List[Profile]:
         )
 
     return users
+
+
+def svc_get_user_by_id(user_id: str) -> Optional[Profile]:
+    doc = db.collection("users").document(user_id).get()
+    if not doc.exists:
+        return None
+    data = doc.to_dict() or {}
+
+    followers_count = data.get("followersCount", data.get("followerCount", 0))
+    following_count = data.get("followingCount", 0)
+
+    return Profile(
+        id=user_id,
+        name=data.get("name", "Unknown"),
+        email=data.get("email"),
+        bio=data.get("bio"),
+        profileUrl=data.get("profileUrl"),
+        recipesCount=data.get("recipesCount", 0),
+        followersCount=followers_count,
+        followingCount=following_count,
+    )

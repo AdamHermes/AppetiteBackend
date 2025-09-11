@@ -38,7 +38,9 @@ def get_user_info(uid: str):
         email=user_data.get("email"),
         bio=user_data.get("bio"),
         profileUrl=user_data.get("profileUrl"),
-        recipesCount=recipe_count
+        recipesCount=recipe_count,
+        followersCount= user_data.get("followersCount", 0),
+        followingCount = user_data.get("followingCount", 0)
     )
 
 
