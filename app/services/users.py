@@ -54,7 +54,7 @@ def svc_get_user_by_id(user_id: str) -> Optional[Profile]:
         return None
     data = doc.to_dict() or {}
 
-    followers_count = data.get("followersCount", data.get("followerCount", 0))
+    followers_count = data.get("followersCount", 0)
     following_count = data.get("followingCount", 0)
 
     return Profile(

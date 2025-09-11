@@ -8,7 +8,8 @@ from app.services.follow import (
     svc_follow_user, 
     svc_unfollow_user, 
     svc_get_followers, 
-    svc_get_following
+    svc_get_following,
+    svc_check_follow_status
 )
 
 router = APIRouter(prefix="/api/v1/follow", tags=["follow"])
@@ -54,3 +55,11 @@ def get_following(user_id: str, limit: int = 50, last_doc_id: Optional[str] = No
         return {"following": following, "count": len(following)}
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to get following")
+
+@router.get("/status/{target_uid}")
+def check_follow_status(target_uid: str, current_user: FirebaseUser = Depends(get_current_user)):
+    try:
+        is_following = svc_check_follow_status(current_user.uid, target_uid)
+        return {"success": True, "isFollowing": is_following}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to check follow status")
