@@ -49,6 +49,45 @@ def get_recipe(id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipe not found.")
     return rec
 
+import json
+
+import json
+from google.cloud.firestore_v1 import DocumentSnapshot
+
+def serialize_firestore(data):
+    def convert_value(v):
+        # Convert Firestore timestamp to ISO string
+        if hasattr(v, "isoformat"):
+            return v.isoformat()
+        return v
+    return {k: convert_value(v) for k, v in data.items()}
+
+@router.delete("/id/{id}", status_code=status.HTTP_200_OK)
+def delete_recipe(
+    id: str,
+    user: FirebaseUser = Depends(get_current_user)
+):
+    recipe_ref = firestore.client().collection("recipes").document(id)
+    doc = recipe_ref.get()
+    if not doc.exists:
+        raise HTTPException(status_code=404, detail="Recipe not found.")
+
+    data = doc.to_dict()
+    if data.get("contributorId") != user.uid:
+        raise HTTPException(status_code=403, detail="You do not have permission to delete this recipe.")
+
+    # Serialize Firestore timestamps for printing
+    def convert_value(v):
+        if hasattr(v, "isoformat"):
+            return v.isoformat()
+        return v
+    printable = {k: convert_value(v) for k, v in data.items()}
+    printable["id"] = id
+    print("Deleted recipe:", json.dumps(printable, ensure_ascii=False, indent=2))
+
+    recipe_ref.delete()
+    return {"message": "Recipe deleted successfully.", "id": id}
+
 @router.get("/search")
 def search_recipes(
     name: Optional[str] = Query(None, description="Recipe name to search (fuzzy matching)"),

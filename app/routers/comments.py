@@ -15,7 +15,7 @@ def add_comment(
 ):
     comment_data = {
         "userId": user.uid,
-        "userName": user.email,
+        "userName": user.display_name,
         "text": comment.text,
         "createdAt": datetime.now().timestamp()
     }
