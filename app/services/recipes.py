@@ -207,8 +207,11 @@ def get_saved_recipes_for_user(user_id: str):
 
 
 def list_all_recipes(limit: int = 20, page_token: Optional[str] = None):
-    query = db.collection("recipes").order_by("createdAt").limit(limit)
-
+    query = (
+        db.collection("recipes")
+        .order_by("createdAt", direction=firestore.Query.DESCENDING)
+        .limit(limit)
+    )
     if page_token:
         start_doc = db.collection("recipes").document(page_token).get()
         if not start_doc.exists:
