@@ -4,6 +4,7 @@ app/serviceAccount_clone.json
 app/serviceAccount1.json
 app/serviceAccount2.json
 idea.txt
+audio_debug/*
 
 # Python cache and compiled files
 __pycache__/

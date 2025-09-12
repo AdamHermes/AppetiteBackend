@@ -26,9 +26,9 @@ async def lifespan(app: FastAPI):
     logger.info("CLIP model ready")
 
     # Load Whisper STT
-    logger.info("Loading Whisper STT model...")
-    app.state.whisper = whisper.load_model("large-v3-turbo", device=app.state.device)
-    logger.info("Whisper STT ready")
+    # logger.info("Loading Whisper STT model...")
+    # app.state.whisper = whisper.load_model("large-v3-turbo", device=app.state.device)
+    # logger.info("Whisper STT ready")
 
     # Firestore
     logger.info("Connecting Firestore...")
@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
 
     # Build FAISS
     logger.info("Fetching and Building feature index...")
-    index, ids = build_faiss_index(app)
+    index, ids = None, None #build_faiss_index(app)
     app.state.faiss_index = index
     app.state.id_mapping = ids
     logger.info("Feature index ready")

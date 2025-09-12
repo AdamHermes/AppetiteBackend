@@ -5,7 +5,7 @@ from PIL import Image
 from io import BytesIO
 import json
 from app.db.firestore import db
-
+import re
 
 from app.services.recipes import get_step
 
@@ -15,6 +15,46 @@ genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
 VALID_INTENTS = ["next", "previous", "repeat", "question", "noise"]
 
+async def gemini_classify_from_audio(audio_bytes: bytes) -> dict:
+    """
+    Send audio directly to Gemini.
+    Returns dict: {"transcript": "...", "intent": "..."}
+    """
+
+    prompt = """
+    You are an intent classification assistant for a cooking voice agent.
+    First, transcribe the speech from the audio.
+    Then classify the user’s utterance into exactly one of:
+    - next
+    - previous
+    - repeat
+    - question
+    - noise (anything irrelevant, unclear, or small talk)
+
+    Return JSON only:
+    {"transcript": "...", "intent": "..."}
+    """
+
+    try:
+        model = genai.GenerativeModel("gemini-2.5-flash")
+        response = model.generate_content(
+            [prompt, {"mime_type": "audio/mp4", "data": audio_bytes}]
+        )
+        raw = response.text.strip()
+        logger.info(f"Gemini audio classification raw response: {raw}")
+
+        # Strip Markdown fences if present
+        cleaned = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
+
+        data = json.loads(cleaned)
+        return {
+            "transcript": data.get("transcript", ""),
+            "intent": data.get("intent", "noise").lower()
+        }
+    except Exception as e:
+        logger.error(f"Gemini classify audio failed: {e}")
+        return {"transcript": "", "intent": "noise"}
+    
 
 async def gemini_classify_intent(text: str) -> str:
     """

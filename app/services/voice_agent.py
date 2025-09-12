@@ -1,14 +1,24 @@
 import time
+from pathlib import Path
 from fastapi import Request, UploadFile, File
 import tempfile
 from loguru import logger
-from app.services.gemini_api import gemini_classify_intent, gemini_answer
+from app.services.gemini_api import (
+    gemini_classify_intent, gemini_answer, gemini_classify_from_audio
+)
 from app.services.recipes import (
     get_next_step, get_previous_step, get_step
 )
 import numpy as np
-import soundfile as sf
+from pydub import AudioSegment
+import io
+import webrtcvad
+import wave
 
+vad = webrtcvad.Vad(3)  # aggressiveness: 0-3 (3 = most aggressive)
+
+DEBUG_DIR = Path("audio_debug")
+DEBUG_DIR.mkdir(parents=True, exist_ok=True)  # ensure folder exists
 
 KEYWORDS = {
     "next": ["next", "tiếp", "tiếp theo"],
@@ -16,21 +26,20 @@ KEYWORDS = {
     "repeat": ["repeat", "again", "nhắc lại", "lặp lại"],
 }
 
-async def voice_agent_inference(
-    request: Request,
-    recipe_id: str,
-    current_step: int,
-    file: UploadFile = File(...)
-):
-    start_time = time.perf_counter()
+async def voice_agent_inference(request, recipe_id: str, current_step: int, file: UploadFile):
+    cur_time = time.time()
 
-    # 1. STT
-    text = await transcribe_audio(request, file)
+    audio_bytes = await file.read()
 
-    # 2. Intent Detection
-    intent = await detect_intent(text)
+    if not await is_voice_present(audio_bytes):
+        logger.info("Audio is no human voice → skipping STT")
+        return ""
 
-    # 3. Handle intent
+    result = await gemini_classify_from_audio(audio_bytes)
+
+    transcript = result.get("transcript", "")
+    intent = result.get("intent", "noise")
+
     if intent == "next":
         response_text = get_next_step(recipe_id, current_step)
     elif intent == "previous":
@@ -38,86 +47,65 @@ async def voice_agent_inference(
     elif intent == "repeat":
         response_text = get_step(recipe_id, current_step)
     elif intent == "question":
-        response_text = await gemini_answer(recipe_id, text, current_step)
+        response_text = await gemini_answer(recipe_id, transcript, current_step)
     else:
-        elapsed = time.perf_counter() - start_time
-        logger.info(f"[voice_agent] Took {elapsed:.2f} sec (intent=noise)")
-        return {"intent": "noise", "text_response": "", "elapsed_time": elapsed}
+        response_text = ""
 
-    elapsed = time.perf_counter() - start_time
-    logger.info(f"[voice_agent] Took {elapsed:.2f} sec (intent={intent})")
-
-    return {
-        "intent": intent,
-        "text_response": response_text,
-    }
+    res = {"intent": intent, "text_response": response_text}
     
+    logger.info(f"Final response: {res}")
+    logger.info(f"Delay: {time.time() - cur_time}s")
+    return res
 
-async def transcribe_audio(request: Request, file: UploadFile) -> str:
-    start_time = time.perf_counter()
-    model = request.app.state.whisper
+VAD = webrtcvad.Vad(3)   # 0..3 (2 is a good default)
+FRAME_MS = 20
+SR = 16000
+BYTES_PER_SAMPLE = 2
+FRAME_SIZE = int(SR * BYTES_PER_SAMPLE * FRAME_MS / 1000)
 
-    if not await is_audio_non_silent(file):
-        logger.info("Audio is silent → skipping STT")
-        return ""
+ENERGY_THRESH = 0.0035   # RMS threshold (tune to your mic/environment)
+MIN_SPEECH_MS = 200      # must have at least 200ms voiced
+MIN_RATIO = 0.15         # ≥15% frames must be voiced
+MIN_DURATION_MS = 400    # ignore very short clips
 
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
-        tmp.write(await file.read())
-        tmp_path = tmp.name
-
-    logger.info(f"Transcribing {tmp_path}")
-    result = model.transcribe(tmp_path)
-
-    elapsed = time.perf_counter() - start_time
-    logger.info(f"[transcribe_audio] Took {elapsed:.2f} sec")
-    return result["text"].strip()
-
-async def detect_intent(text: str) -> str:
-    """
-    Detect user intent from STT text.
-    Returns: "next" | "previous" | "repeat" | "question" | "noise"
-    """
-
-    if not text or text.strip() == "":
-        return "noise"
-
-    lower_text = text.lower().strip()
-    logger.info(f"Detecting intent for: {lower_text}")
-
-    # 1. Rule-based detection
-    for intent, keywords in KEYWORDS.items():
-        if any(kw in lower_text for kw in keywords):
-            logger.info(f"Rule-based classification")
-            return intent
-
-    # 2. If text ends with '?' or looks like a question → "question"
-    if "?" in lower_text or lower_text.startswith(("what", "how", "tại sao", "làm sao", "có thể")):
-        return "question"
-
-    # 3. Fallback to Gemini zero-shot classification
-    logger.info(f"Gemini classification")
-    intent = await gemini_classify_intent(lower_text)
-
-    return intent 
-
-async def is_audio_non_silent(file: UploadFile, silence_threshold: float = 0.01) -> bool:
-    """
-    Quick check if uploaded audio has any speech-like signal.
-    Returns False if essentially silence/noise.
-    """
-    data = await file.read()
-    file.file.seek(0)  # rewind so Whisper can still read later
-
-    # Decode with soundfile
+async def is_voice_present(data: bytes) -> bool:
     try:
-        with sf.SoundFile(file.file) as f:
-            audio = f.read(dtype="float32")
-            # Collapse to mono if stereo
-            if audio.ndim > 1:
-                audio = np.mean(audio, axis=1)
+        # Decode m4a → PCM16 16kHz mono
+        seg = AudioSegment.from_file(io.BytesIO(data), format="m4a")
+        seg = seg.set_frame_rate(SR).set_channels(1).set_sample_width(BYTES_PER_SAMPLE)
+        pcm = seg.raw_data
 
-        rms = np.sqrt(np.mean(audio**2))
-        return rms > silence_threshold
+        duration_ms = (len(pcm) / (SR * BYTES_PER_SAMPLE)) * 1000
+        if duration_ms < MIN_DURATION_MS:
+            return False
+
+        # Quick RMS gate
+        arr = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        energy = np.sqrt(np.mean(arr**2))
+        if energy < ENERGY_THRESH:
+            return False
+
+        # Frame-by-frame VAD
+        num_frames = len(pcm) // FRAME_SIZE
+        voiced_frames = 0
+        for i in range(0, num_frames * FRAME_SIZE, FRAME_SIZE):
+            frame = pcm[i:i+FRAME_SIZE]
+            if len(frame) < FRAME_SIZE:
+                break
+            if VAD.is_speech(frame, SR):
+                voiced_frames += 1
+
+        voiced_ms = voiced_frames * FRAME_MS
+        voiced_ratio = voiced_frames / max(1, num_frames)
+
+        detected = voiced_ms >= MIN_SPEECH_MS and voiced_ratio >= MIN_RATIO
+
+        logger.info(
+            f"VAD check → dur={duration_ms:.0f}ms, energy={energy:.4f}, "
+            f"voiced={voiced_ms}ms ({voiced_ratio:.1%}) → {detected}"
+        )
+
+        return detected
     except Exception as e:
-        logger.warning(f"Failed to analyze audio: {e}")
-        return True  # fallback: assume not silent
+        logger.warning(f"VAD failed: {e}")
+        return True  # fail-open so you don’t miss commands
