@@ -6,6 +6,9 @@ from app.services.gemini_api import gemini_classify_intent, gemini_answer
 from app.services.recipes import (
     get_next_step, get_previous_step, get_step
 )
+import numpy as np
+import soundfile as sf
+
 
 KEYWORDS = {
     "next": ["next", "tiếp", "tiếp theo"],
@@ -54,6 +57,10 @@ async def transcribe_audio(request: Request, file: UploadFile) -> str:
     start_time = time.perf_counter()
     model = request.app.state.whisper
 
+    if not await is_audio_non_silent(file):
+        logger.info("Audio is silent → skipping STT")
+        return ""
+
     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
         tmp.write(await file.read())
         tmp_path = tmp.name
@@ -92,3 +99,25 @@ async def detect_intent(text: str) -> str:
     intent = await gemini_classify_intent(lower_text)
 
     return intent 
+
+async def is_audio_non_silent(file: UploadFile, silence_threshold: float = 0.01) -> bool:
+    """
+    Quick check if uploaded audio has any speech-like signal.
+    Returns False if essentially silence/noise.
+    """
+    data = await file.read()
+    file.file.seek(0)  # rewind so Whisper can still read later
+
+    # Decode with soundfile
+    try:
+        with sf.SoundFile(file.file) as f:
+            audio = f.read(dtype="float32")
+            # Collapse to mono if stereo
+            if audio.ndim > 1:
+                audio = np.mean(audio, axis=1)
+
+        rms = np.sqrt(np.mean(audio**2))
+        return rms > silence_threshold
+    except Exception as e:
+        logger.warning(f"Failed to analyze audio: {e}")
+        return True  # fallback: assume not silent
