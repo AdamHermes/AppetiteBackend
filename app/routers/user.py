@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, status
 from typing import Optional,List
 from firebase_admin import firestore
 from app.auth import get_current_user, FirebaseUser
 import cloudinary
 import cloudinary.uploader
-from app.services.users import svc_get_all_users, Profile, ProfileCreate,ProfileUpdate
+from app.services.users import svc_get_all_users, Profile, ProfileCreate,ProfileUpdate, UserSearchResult
+from app.services.users import svc_search_user
 
 router = APIRouter(prefix="/api/v1/user", tags=["User"])
 
@@ -127,3 +128,14 @@ async def upload_my_profile_photo(
 @router.get("/all", response_model=List[Profile])
 def get_all_users():
     return svc_get_all_users()
+
+@router.get("/search", response_model=List[UserSearchResult])
+def search_user(name: Optional[str], limit: int = 20):
+    try:
+        if name is None:
+            return []
+        return svc_search_user(name=name, limit=limit)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+

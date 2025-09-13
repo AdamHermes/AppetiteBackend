@@ -124,3 +124,44 @@ def fuzzy_search_with_scores(items: List[Dict[str, Any]], query: str, score_cuto
     
     results.sort(key=lambda x: x[0], reverse=True)
     return results[:limit]
+
+def fuzzy_search_user(items, query: str, limit):
+    if not query or not query.strip():
+        return items[:limit]
+    query_terms = query.strip().lower().split()
+    results = []
+    
+    for item in items:
+        search_keywords = [kw.lower() for kw in item.get("searchKeywords", [])]
+        
+        total_score = 0
+        matched_terms = 0
+        
+        for term in query_terms:
+            #  exact word matching 
+            if term in search_keywords:
+                best_score = 100  
+            else:
+                # only use fuzzy for partial word matches 
+                keyword_scores = [fuzz.ratio(term, kw) for kw in search_keywords]
+                best_score = max(keyword_scores) if keyword_scores else 0
+                if best_score < 60:
+                    best_score = 0
+            
+            if best_score >= 90:
+                best_score += 10
+            total_score += best_score
+            if best_score >= 70:
+                matched_terms += 1
+        
+        if matched_terms > 0:
+            final_score = (total_score / len(query_terms)) + (matched_terms * 5)
+        else:
+            final_score = total_score / len(query_terms)
+        final_score = min(100, final_score)
+        
+        if final_score >= 80:
+            results.append((final_score, item))
+    
+    results.sort(key=lambda x: x[0], reverse=True)
+    return [item for _, item in results][:limit]
