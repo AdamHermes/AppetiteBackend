@@ -7,7 +7,7 @@ from app.services.gemini_api import (
     gemini_classify_intent, gemini_answer, gemini_classify_from_audio
 )
 from app.services.recipes import (
-    get_next_step, get_previous_step, get_step
+    get_next_step, get_previous_step, get_step, get_step_count
 )
 import numpy as np
 from pydub import AudioSegment
@@ -27,7 +27,7 @@ KEYWORDS = {
 }
 
 async def voice_agent_inference(request, recipe_id: str, current_step: int, file: UploadFile):
-    cur_time = time.time()
+    elapsed_time = time.time()
 
     audio_bytes = await file.read()
 
@@ -39,11 +39,17 @@ async def voice_agent_inference(request, recipe_id: str, current_step: int, file
 
     transcript = result.get("transcript", "")
     intent = result.get("intent", "noise")
+    new_step_index = current_step
+    num_step = get_step_count(recipe_id)
 
     if intent == "next":
         response_text = get_next_step(recipe_id, current_step)
+        new_step_index = current_step + 1
+        new_step_index = max(0, min(num_step - 1, new_step_index))
     elif intent == "previous":
         response_text = get_previous_step(recipe_id, current_step)
+        new_step_index = current_step - 1
+        new_step_index = max(0, min(num_step - 1, new_step_index))
     elif intent == "repeat":
         response_text = get_step(recipe_id, current_step)
     elif intent == "question":
@@ -51,10 +57,14 @@ async def voice_agent_inference(request, recipe_id: str, current_step: int, file
     else:
         response_text = ""
 
-    res = {"intent": intent, "text_response": response_text}
+    res = {
+        "intent": intent, 
+        "text_response": response_text,
+        "new_step_index": num_step
+    }
     
     logger.info(f"Final response: {res}")
-    logger.info(f"Delay: {time.time() - cur_time}s")
+    logger.info(f"Delay: {time.time() - elapsed_time}s")
     return res
 
 VAD = webrtcvad.Vad(3)   # 0..3 (2 is a good default)

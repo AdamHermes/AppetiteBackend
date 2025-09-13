@@ -348,3 +348,9 @@ def get_next_step(recipe_id: str, step_index: int) -> str:
 
 def get_previous_step(recipe_id: str, step_index: int) -> str:
     return get_step(recipe_id, step_index - 1)
+
+def get_step_count(recipe_id: str) -> int:
+    doc = db.collection("recipes").document(recipe_id).get()
+    data = doc.to_dict() or {}
+    steps = data.get("steps", [])
+    return len(steps)
