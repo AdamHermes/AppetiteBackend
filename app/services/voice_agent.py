@@ -31,6 +31,17 @@ async def voice_agent_inference(request, recipe_id: str, current_step: int, file
 
     audio_bytes = await file.read()
 
+    # --- Save uploaded file into debug folder ---
+    try:
+        ts = int(time.time() * 1000)
+        debug_path = DEBUG_DIR / f"{recipe_id}_{current_step}_{ts}.wav"
+        with open(debug_path, "wb") as f:
+            f.write(audio_bytes)
+        logger.info(f"Saved debug audio: {debug_path}")
+    except Exception as e:
+        logger.warning(f"Failed to save debug audio: {e}")
+
+    # --- VAD check ---
     if not await is_voice_present(audio_bytes):
         logger.info("Audio is no human voice → skipping STT")
         return ""
@@ -81,7 +92,7 @@ MIN_DURATION_MS = 400    # ignore very short clips
 async def is_voice_present(data: bytes) -> bool:
     try:
         # Decode m4a → PCM16 16kHz mono
-        seg = AudioSegment.from_file(io.BytesIO(data), format="m4a")
+        seg = AudioSegment.from_file(io.BytesIO(data), format="wav")
         seg = seg.set_frame_rate(SR).set_channels(1).set_sample_width(BYTES_PER_SAMPLE)
         pcm = seg.raw_data
 
@@ -119,3 +130,30 @@ async def is_voice_present(data: bytes) -> bool:
     except Exception as e:
         logger.warning(f"VAD failed: {e}")
         return True  # fail-open so you don’t miss commands
+
+async def is_voice_present_pcm(pcm: bytes) -> bool:
+    try:
+        duration_ms = (len(pcm) / (SR * BYTES_PER_SAMPLE)) * 1000
+        if duration_ms < MIN_DURATION_MS:
+            return False
+
+        arr = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        energy = np.sqrt(np.mean(arr**2))
+        if energy < ENERGY_THRESH:
+            return False
+
+        num_frames = len(pcm) // FRAME_SIZE
+        voiced_frames = 0
+        for i in range(0, num_frames * FRAME_SIZE, FRAME_SIZE):
+            frame = pcm[i:i+FRAME_SIZE]
+            if len(frame) < FRAME_SIZE:
+                break
+            if VAD.is_speech(frame, SR):
+                voiced_frames += 1
+
+        voiced_ms = voiced_frames * FRAME_MS
+        voiced_ratio = voiced_frames / max(1, num_frames)
+        return voiced_ms >= MIN_SPEECH_MS and voiced_ratio >= MIN_RATIO
+    except Exception as e:
+        logger.warning(f"VAD failed: {e}")
+        return True
