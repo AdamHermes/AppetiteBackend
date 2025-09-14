@@ -10,8 +10,10 @@ from app.services.recipes import (
     get_next_step, get_previous_step, get_step, get_step_count
 )
 import numpy as np
-from pydub import AudioSegment
-import io
+# Add this at the very top
+import app.patch_pydub  
+
+from pydub import AudioSegmentimport io
 import webrtcvad
 import wave
 
