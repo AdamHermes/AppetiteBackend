@@ -16,7 +16,7 @@ from app.routers import (
 async def lifespan(app: FastAPI):
     # --- Startup ---
     logger.info("Choose device...")
-    app.state.device = "cuda" if torch.cuda.is_available() else "cpu"
+    app.state.device = "cpu"
 
     # Load CLIP
     logger.info("Loading CLIP model...")
