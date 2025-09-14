@@ -11,7 +11,7 @@ from app.services.recipes import (
 )
 import numpy as np
 # Add this at the very top
-from pydub import AudioSegmentimport
+from pydub import AudioSegment
 import webrtcvad
 import wave
 
