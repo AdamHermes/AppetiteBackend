@@ -1,13 +1,11 @@
 ﻿import os
-import torch
-import clip
+#import torch
+#import clip
 from contextlib import asynccontextmanager
 from loguru import logger
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from firebase_admin import firestore
-import whisper
-
 
 from app.routers import (
     recipes, auth, debug, comments, user, 
