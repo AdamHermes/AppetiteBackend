@@ -145,7 +145,7 @@ def fuzzy_search_user(items, query: str, limit):
                 # only use fuzzy for partial word matches 
                 keyword_scores = [fuzz.ratio(term, kw) for kw in search_keywords]
                 best_score = max(keyword_scores) if keyword_scores else 0
-                if best_score < 60:
+                if best_score < 85:
                     best_score = 0
             
             if best_score >= 90:
