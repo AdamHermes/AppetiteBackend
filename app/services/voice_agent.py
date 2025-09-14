@@ -13,7 +13,7 @@ import numpy as np
 # Add this at the very top
 import app.patch_pydub  
 
-from pydub import AudioSegmentimport io
+from pydub import AudioSegmentimport
 import webrtcvad
 import wave
 
