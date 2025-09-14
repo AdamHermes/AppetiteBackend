@@ -15,7 +15,8 @@ genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
 VALID_INTENTS = ["next", "previous", "repeat", "question", "noise"]
 
-async def gemini_classify_from_audio(audio_bytes: bytes) -> dict:
+async def gemini_classify_from_audio(
+    audio_bytes: bytes) -> dict:
     """
     Send audio directly to Gemini.
     Returns dict: {"transcript": "...", "intent": "..."}
@@ -47,10 +48,14 @@ async def gemini_classify_from_audio(audio_bytes: bytes) -> dict:
         cleaned = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
 
         data = json.loads(cleaned)
+        intent = data.get("intent", "noise").lower()
+        transcript = data.get("transcript", "")
+
         return {
-            "transcript": data.get("transcript", ""),
-            "intent": data.get("intent", "noise").lower()
+            "transcript": transcript,
+            "intent": intent
         }
+    
     except Exception as e:
         logger.error(f"Gemini classify audio failed: {e}")
         return {"transcript": "", "intent": "noise"}
@@ -147,9 +152,14 @@ async def gemini_answer(recipe_id: str, question: str, step_index: int) -> str:
         """
 
 
+
         model = genai.GenerativeModel("gemini-2.5-flash")
         response = model.generate_content(prompt)
-        return response.text.strip()
+        if response.candidates and response.candidates[0].content.parts:
+            answer = response.candidates[0].content.parts[0].text
+            return answer.strip()
+        else:
+            return "Sorry, I couldn’t generate an answer."
 
     except Exception as e:
         logger.error(f"Gemini Q&A failed: {e}")

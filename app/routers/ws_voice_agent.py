@@ -12,7 +12,7 @@ from app.services.recipes import (
 )
 
 from app.services.voice_agent import (
-    is_voice_present_pcm
+    is_voice_present_pcm, gemini_answer
 )
 
 router = APIRouter(prefix="/ws/v1/voice-agent", tags=["voice-agent-ws"])
@@ -65,24 +65,24 @@ async def voice_agent_ws(websocket: WebSocket, recipe_id: str):
                     pass
 
                 # Save debug 5s WAV
-                ts = int(time.time() * 1000)
-                debug_wav_path = DEBUG_DIR / f"{recipe_id}_{current_step}_{ts}.wav"
-                with open(debug_wav_path, "wb") as f:
-                    f.write(pcm_to_wav_bytes(five_sec_pcm, SAMPLE_RATE))
-                logger.info(f"Saved 5s debug WAV → {debug_wav_path}")
+                # ts = int(time.time() * 1000)
+                # debug_wav_path = DEBUG_DIR / f"{recipe_id}_{current_step}_{ts}.wav"
+                # with open(debug_wav_path, "wb") as f:
+                #     f.write(pcm_to_wav_bytes(five_sec_pcm, SAMPLE_RATE))
+                # logger.info(f"Saved 5s debug WAV → {debug_wav_path}")
 
                 # Run intent classification
                 wav_bytes = pcm_to_wav_bytes(five_sec_pcm, SAMPLE_RATE)
                 
-                if not is_voice_present_pcm(wav_bytes): 
-                    tmp = {
-                    "intent": "noise",
-                    "transcript": "",
-                    "text_response": "",
-                    "current_step": current_step
-                    }
-                    logger.info(f"[skip] no voice")
-                    await websocket.send_json(tmp)
+                # if not await is_voice_present_pcm(wav_bytes): 
+                #     tmp = {
+                #     "intent": "noise",
+                #     "transcript": "",
+                #     "text_response": "",
+                #     "current_step": current_step
+                #     }
+                #     logger.info(f"[skip] no voice")
+                #     await websocket.send_json(tmp)
                 
                 result = await gemini_classify_from_audio(wav_bytes)
 
@@ -99,7 +99,7 @@ async def voice_agent_ws(websocket: WebSocket, recipe_id: str):
                 elif intent == "repeat":
                     response_text = get_step(recipe_id, current_step)
                 elif intent == "question":
-                    response_text = "Question answering..."
+                    response_text = await gemini_answer(recipe_id, transcript, current_step)
                 else:
                     response_text = ""
 
