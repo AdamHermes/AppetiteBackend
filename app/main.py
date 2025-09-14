@@ -10,7 +10,7 @@ import whisper
 
 
 from app.routers import (
-    recipes, auth, debug, comments, user, searchSimRecipe, 
+    recipes, auth, debug, comments, user, 
     voice_agent, searchIngredients, follow, ws_voice_agent) #, feed
 #from app.services.searchSimRecipe import build_faiss_index
 
