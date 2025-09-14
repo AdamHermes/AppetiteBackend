@@ -12,7 +12,7 @@ import whisper
 from app.routers import (
     recipes, auth, debug, comments, user, searchSimRecipe, 
     voice_agent, searchIngredients, follow, ws_voice_agent) #, feed
-from app.services.searchSimRecipe import build_faiss_index
+#from app.services.searchSimRecipe import build_faiss_index
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
 
     # Load CLIP
     logger.info("Loading CLIP model...")
-    model, preprocess = clip.load("ViT-B/32", device=app.state.device)
+    model, preprocess = None, None # clip.load("ViT-B/32", device=app.state.device)
     app.state.model = model
     app.state.preprocess = preprocess
     logger.info("CLIP model ready")
@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 
     # Build FAISS
     logger.info("Fetching and Building feature index...")
-    index, ids = build_faiss_index(app)
+    index, ids = None, None #build_faiss_index(app)
     app.state.faiss_index = index
     app.state.id_mapping = ids
     logger.info("Feature index ready")
@@ -64,7 +64,7 @@ def create_app():
 
     app.include_router(auth.router)
     app.include_router(recipes.router)
-    app.include_router(searchSimRecipe.router)
+    #app.include_router(searchSimRecipe.router)
     app.include_router(debug.router)
     app.include_router(user.router)
     app.include_router(searchIngredients.router)
