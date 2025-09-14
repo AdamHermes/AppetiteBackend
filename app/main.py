@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 
     # Build FAISS
     logger.info("Fetching and Building feature index...")
-    index, ids = None, None #build_faiss_index(app)
+    index, ids = build_faiss_index(app)
     app.state.faiss_index = index
     app.state.id_mapping = ids
     logger.info("Feature index ready")

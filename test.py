@@ -1,77 +1,64 @@
-import requests
-import faiss
-import numpy as np
-from io import BytesIO
-from PIL import Image
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request
-from app.services.searchSimRecipe import encode_image, get_recipe_details
+# import clip
+# import torch
+# import numpy as np
+# from io import BytesIO
+# from PIL import Image
+# from fastapi import Request
+# from firebase_admin import firestore
+# import faiss
+# from fastapi import FastAPI
 
-router = APIRouter(prefix="/api/v1/similarity", tags=["similarity"])
+# # ------------------------
+# # Setup
+# # ------------------------
 
-# ------------------------
-# API Endpoints
-# ------------------------
+# def encode_image(pil_image: Image.Image, request: Request):
+#     """Encode a PIL image into CLIP embedding"""
+#     preprocess = request.app.state.preprocess
+#     model = request.app.state.model
+#     device = request.app.state.device
 
-@router.post("/by-upload")
-async def search_by_upload(
-    request: Request,   # 👈 just add this
-    file: UploadFile = File(...),
-    top_k: int = Query(8, ge=1, le=20)
-):
-    faiss_index = getattr(request.app.state, "faiss_index", None)
-    id_mapping = getattr(request.app.state, "id_mapping", None)
+#     image = preprocess(pil_image).unsqueeze(0).to(device)
+#     with torch.no_grad():
+#         features = model.encode_image(image)
+#     return features.cpu().numpy().flatten()
 
-    if faiss_index is None:
-        raise HTTPException(status_code=404, detail="FAISS index not built")
-
-    try:
-        pil_img = Image.open(BytesIO(await file.read())).convert("RGB")
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid image file")
-
-    query_vec = encode_image(pil_img, request).reshape(1, -1).astype("float32")
-    faiss.normalize_L2(query_vec)
-
-    sims, idxs = faiss_index.search(query_vec, top_k)
-
-    results = []
-    for score, idx in zip(sims[0], idxs[0]):
-        recipe_id = id_mapping[idx]
-        details = get_recipe_details(recipe_id, request)  # 👈 pass request
-        if details:
-            results.append({**details, "similarity": float(score)})
-
-    return {"results": results}
-
-@router.get("/by-url")
-async def search_by_url(
-    request: Request,   # 👈 just add this
-    url: str = Query(..., description="Publicly accessible image URL"),
-    top_k: int = Query(8, ge=1, le=20)
-):
-    faiss_index = getattr(request.app.state, "faiss_index", None)
-    id_mapping = getattr(request.app.state, "id_mapping", None)
+# def get_all_recipe_embeddings(app: FastAPI):
+#     db = app.state.db
+#     """Fetch all recipe embeddings from Firestore"""
+#     docs = db.collection("recipe_embeddings").stream()
+#     recipes = []
+#     for doc in docs:
+#         data = doc.to_dict()
+#         if "embedding" in data:
+#             recipes.append({
+#                 "id": doc.id,
+#                 "embedding": np.array(data["embedding"], dtype=np.float32)
+#             })
+#     return recipes
 
 
-    if faiss_index is None:
-        raise HTTPException(status_code=404, detail="FAISS index not built")
+# def get_recipe_details(recipe_id: str, request: Request):
+#     """Fetch recipe metadata (name, thumbnail, etc.)"""
+#     db = request.app.state.db
+#     doc = db.collection("recipes").document(recipe_id).get()
+#     if not doc.exists:
+#         return None
+#     data = doc.to_dict()
+        
+#     data = doc.to_dict()
+#     data["id"] = recipe_id  # always include the id
+#     return data
 
-    try:
-        response = requests.get(url, timeout=10)
-        pil_img = Image.open(BytesIO(response.content)).convert("RGB")
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid image URL")
-
-    query_vec = encode_image(pil_img, request).reshape(1, -1).astype("float32")
-    faiss.normalize_L2(query_vec)
-
-    sims, idxs = faiss_index.search(query_vec, top_k)
-
-    results = []
-    for score, idx in zip(sims[0], idxs[0]):
-        recipe_id = id_mapping[idx]
-        details = get_recipe_details(recipe_id, request)  # 👈 pass request
-        if details:
-            results.append({**details, "similarity": float(score)})
-
-    return {"results": results}
+# def build_faiss_index(request: Request):
+#     global faiss_index, id_mapping
+#     recipes = get_all_recipe_embeddings(request)
+#     if not recipes:
+#         return
+#     embeddings = np.vstack([r["embedding"] for r in recipes]).astype("float32")
+#     faiss.normalize_L2(embeddings)
+#     dim = embeddings.shape[1]
+#     faiss_index = faiss.IndexFlatIP(dim)
+#     faiss_index.add(embeddings)
+#     id_mapping = [r["id"] for r in recipes]
+#     return faiss_index, id_mapping

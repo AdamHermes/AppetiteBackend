@@ -206,7 +206,7 @@ def get_saved_recipes_for_user(user_id: str):
     return recipes
 
 
-def list_all_recipes(limit: int = 20, page_token: Optional[str] = None):
+def list_all_recipes(limit: int = 100, page_token: Optional[str] = None):
     query = (
         db.collection("recipes")
         .order_by("createdAt", direction=firestore.Query.DESCENDING)

@@ -55,8 +55,9 @@ if not firebase_admin._apps:
 
 # --- Simple user container ---
 class FirebaseUser:
-    def __init__(self, uid: str, email: Optional[str], claims: dict):
+    def __init__(self, uid: str, name: str,email: Optional[str], claims: dict):
         self.uid = uid
+        self.name = name
         self.email = email
         self.claims = claims
 
@@ -75,6 +76,7 @@ async def get_current_user(
         decoded = auth.verify_id_token(id_token, check_revoked=True)
         return FirebaseUser(
             uid=decoded["uid"],
+            name=decoded.get("name"),
             email=decoded.get("email"),
             claims=decoded,
         )

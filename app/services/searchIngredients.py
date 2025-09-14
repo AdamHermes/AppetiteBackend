@@ -11,8 +11,8 @@ def search_recipes_by_ingredients(ingredients: list[str], top_k: int = 8):
 
     results = []
 
-    recipes_ref = db.collection("recipes")
-    recipes = recipes_ref.stream()
+    recipes_ref = db.collection("recipes").order_by("name")
+    recipes = list(recipes_ref.stream())  
 
     query_ingredients = [ing.strip().lower() for ing in ingredients]
 
@@ -45,9 +45,10 @@ def search_recipes_by_ingredients(ingredients: list[str], top_k: int = 8):
     # Sort by weighted score, then by number of matches as fallback
     results = sorted(
         results,
-        key=lambda r: (r["score"], len(r["matched_ingredients"])),
+        key=lambda r: (r["score"], len(r["matched_ingredients"]), r["name"]),
         reverse=True
     )
+
 
     return results[:top_k]
 
