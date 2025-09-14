@@ -9,7 +9,9 @@ from firebase_admin import firestore
 import whisper
 
 
-from app.routers import (recipes, auth, debug, comments, user, searchSimRecipe, voice_agent, searchIngredients, follow) #, feed
+from app.routers import (
+    recipes, auth, debug, comments, user, searchSimRecipe, 
+    voice_agent, searchIngredients, follow, ws_voice_agent) #, feed
 from app.services.searchSimRecipe import build_faiss_index
 
 @asynccontextmanager
@@ -70,6 +72,8 @@ def create_app():
     # app.include_router(feed.router)
     app.include_router(comments.router)
     app.include_router(voice_agent.router)
+    app.include_router(ws_voice_agent.router)
+    
 
     return app
 
