@@ -13,9 +13,14 @@ def add_comment(
     comment: CommentIn,
     user: FirebaseUser = Depends(get_current_user)
 ):
+    user_doc = db.collection("users").document(user.uid).get()
+    if not user_doc.exists:
+        raise HTTPException(status_code=404, detail="User profile not found")
+    user_data = user_doc.to_dict()
+
     comment_data = {
         "userId": user.uid,
-        "userName": user.display_name,
+        "userName": user_data.get("name") or user.email,
         "text": comment.text,
         "createdAt": datetime.now().timestamp()
     }
