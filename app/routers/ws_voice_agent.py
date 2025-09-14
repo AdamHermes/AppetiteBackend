@@ -8,7 +8,11 @@ import numpy as np  # optional: for RMS debug
 
 from app.services.gemini_api import gemini_classify_from_audio
 from app.services.recipes import (
-    get_next_step, get_previous_step, get_step, get_step_count  
+    get_next_step, get_previous_step, get_step, get_step_count 
+)
+
+from app.services.voice_agent import (
+    is_voice_present_pcm
 )
 
 router = APIRouter(prefix="/ws/v1/voice-agent", tags=["voice-agent-ws"])
@@ -17,8 +21,8 @@ SAMPLE_RATE = 16000
 CHANNELS = 1
 BYTES_PER_SAMPLE = 2
 FRAME_BYTES = CHANNELS * BYTES_PER_SAMPLE            # 2 bytes/sample (PCM16 mono)
-MAX_WINDOW_BYTES = SAMPLE_RATE * FRAME_BYTES * 5     # exactly 5 seconds
-INFER_INTERVAL_MS = 5000                             # infer/save every 5s (non-overlapping)
+MAX_WINDOW_BYTES = SAMPLE_RATE * FRAME_BYTES * 5     # exactly 10 seconds
+INFER_INTERVAL_MS = 5000                             # infer/save every 10s (non-overlapping)
 
 DEBUG_DIR = Path("audio_debug")
 DEBUG_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,6 +73,17 @@ async def voice_agent_ws(websocket: WebSocket, recipe_id: str):
 
                 # Run intent classification
                 wav_bytes = pcm_to_wav_bytes(five_sec_pcm, SAMPLE_RATE)
+                
+                if not is_voice_present_pcm(wav_bytes): 
+                    tmp = {
+                    "intent": "noise",
+                    "transcript": "",
+                    "text_response": "",
+                    "current_step": current_step
+                    }
+                    logger.info(f"[skip] no voice")
+                    await websocket.send_json(tmp)
+                
                 result = await gemini_classify_from_audio(wav_bytes)
 
                 transcript = result.get("transcript", "")
@@ -88,12 +103,16 @@ async def voice_agent_ws(websocket: WebSocket, recipe_id: str):
                 else:
                     response_text = ""
 
-                await websocket.send_json({
+                res = {
                     "intent": intent,
                     "transcript": transcript,
                     "text_response": response_text,
                     "current_step": current_step
-                })
+                }
+
+                print(res)
+
+                await websocket.send_json(res)
 
     except WebSocketDisconnect:
         logger.info(f"Client disconnected recipe_id={recipe_id}")
